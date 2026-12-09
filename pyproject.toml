@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Türk geoteknik etüt raporu hesap kontrolü (TBDY 2018, tebliğ, kazı yönetmeliği, TS EN 1997-1)"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
@@ -28,6 +28,9 @@ dev = ["pytest>=7.4"]
 
 [project.scripts]
 geokontrol = "geokontrol.cli:main"
+
+[project.gui-scripts]
+geokontrol-arayuz = "geokontrol.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

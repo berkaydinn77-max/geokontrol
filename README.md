@@ -4,6 +4,8 @@ Türkçe geoteknik etüt raporu hesap kontrol programı. Rapordaki girdileri ve 
 
 Bu bir tasarım programı değildir. Raporu imzalayan mühendis sorumludur.
 
+Pencereyi açmak için depo klasöründeki `arayuz.bat` dosyasına çift tıklayın. Masaüstüne simge için `kisayol_olustur.bat` dosyasına bir kez çift tıklayın; sonra **GeoKontrol** simgesini kullanın.
+
 ## Kaynak sırası
 
 1. Türkiye Bina Deprem Yönetmeliği 2018 (RG 18.03.2018/30364 Mükerrer), özellikle Bölüm 16 ve EK 16B.
@@ -90,6 +92,29 @@ python -m geokontrol --surum
 python3.13 -m pip install -e .
 ```
 
+## Pencere
+
+Komut yazmadan açmak için depo klasöründeki `arayuz.bat` dosyasına çift tıklayın. Betik, `kontrol.bat` ile aynı sırayı izler: önce `git pull` dener, yeni kayıt geldiyse `python -m pip install -e . -q` kurar. Git yoksa veya çekme başarısız olursa kısa bir uyarı yazar ve eldeki sürümle pencereyi açar. `python` çalışıyorsa pencere `pythonw -m geokontrol arayuz` ile açılır; siyah konsol ekranda kalmaz. `pythonw` yoksa `python` kullanılır. `python` yoksa `py -3.13` denenir.
+
+Masaüstüne simge koymak için `kisayol_olustur.bat` dosyasına bir kez çift tıklayın. Masaüstünde **GeoKontrol** oluşur. Sonra programa bu simgeyle girin. PDF'yi bu simgenin veya `arayuz.bat` dosyasının üzerine bırakmak da olur; pencere o dosyayla açılır.
+
+Pencerede:
+
+1. **Geoteknik rapor (PDF)** işaretliyken PDF'yi seçin. Seç düğmesi ve yapıştırılan yol aynı işe yarar. İsterseniz doldurulan Excel şablonunun kaydedileceği yeri de seçin; PDF'den okunan değerler o dosyaya yazılır.
+2. Yalnız hazır Excel ile kontrol için **Excel veri dosyası**nı işaretleyip `.xlsx` dosyasını seçin.
+3. Çıktı klasörü boşsa `kontrol.html`, PDF'nin (Excel modunda dosyanın) yanına yazılır.
+4. **Kontrol Et**'e basın. Bitince rapordaki dört sonuç sayılır: **GEÇTİ (PASS)**, **UYARI (WARNING)**, **KALDI (FAIL)**, **BİLGİ**. **Raporu Aç**, `kontrol.html` dosyasını tarayıcıda açar. **Klasörü Aç**, çıktının klasörünü açar.
+5. **Boş Excel şablonu**, boş şablonu oluşturur ve açar. Doldurduktan sonra onu Excel veri dosyası olarak seçin.
+6. **Güncelle**, depoyu çeker ve kurar. Bitince pencereyi kapatıp programı yeniden açın.
+
+Aynı pencere komutla:
+
+```bat
+python -m geokontrol arayuz
+```
+
+Kurulumdan sonra `geokontrol-arayuz` komutu da bu pencereyi açar.
+
 ## Kullanım
 
 Boş şablon:
@@ -119,6 +144,8 @@ Rapor kontrolü: PDF dosyasını `kontrol.bat` üzerine sürükleyip bırakın. 
 ## Güncelleme
 
 Elle güncellemek için `guncelle.bat` dosyasına çift tıklayın. Betik depo klasöründe `git pull` çalıştırır (bu klonda `origin` GitHub'dır), ardından `python -m pip install -e .` kurar. `python --version` çalışmazsa `py -3.13` kullanılır. Sonuç Türkçe yazılır. Pencere açık kalır; kapatmak için bir tuşa basın.
+
+Penceredeki **Güncelle** düğmesi de `git pull` çalıştırır ve `python -m pip install -e . -q` kurar. İşlem bitince programı kapatıp yeniden açın.
 
 PDF'yi `kontrol.bat` üzerine bırakmak da günceller. Betik her çalışmasında, nereden açılırsa açılsın, kendi klasöründe `git pull` dener. `git` komutu yoksa `C:\Program Files\Git\cmd\git.exe` kullanılır. Yeni kayıt geldiyse yalnızca o zaman `python -m pip install -e . -q` kurar. Git yoksa veya çekme başarısız olursa kısa bir uyarı yazar ve eldeki sürümle kontrole devam eder; kontrolü durdurmaz. Ardından hesabı `python -m geokontrol` ile çalıştırır ve `kontrol.html` dosyasını açar. `guncelle.bat` elle güncelleme olarak durur.
 

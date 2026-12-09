@@ -77,8 +77,19 @@ def main(argv: list[str] | None = None) -> int:
     p_ornek = alt.add_parser("ornek", help="Dolu örnek Excel ve kontrol raporu üretir")
     p_ornek.add_argument("-o", "--klasor", default="ornek")
 
+    p_arayuz = alt.add_parser("arayuz", help="Masaüstü penceresini açar")
+    p_arayuz.add_argument(
+        "dosya",
+        nargs="*",
+        help="İsteğe bağlı geoteknik rapor PDF'i veya Excel veri dosyası",
+    )
+
     args = parser.parse_args(argv)
     try:
+        if args.komut == "arayuz":
+            from geokontrol.gui import main as arayuz_main
+
+            return arayuz_main(list(args.dosya))
         if args.komut == "sablon":
             yol = sablon_yaz(args.cikti)
             print(f"Şablon yazıldı: {yol}")
