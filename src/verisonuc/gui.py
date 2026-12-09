@@ -49,6 +49,7 @@ if TK_VAR:
             self.title(BASLIK)
             self.geometry("1100x740")
             self.minsize(920, 600)
+            self._menu()
             self.rapor = None
             self.cikti: Path | None = None
             self.kuyruk: queue.Queue = queue.Queue()
@@ -57,6 +58,13 @@ if TK_VAR:
             self._iid_kayit: dict[str, list] = {}
             self._kur()
             self.after(120, self._kuyruk)
+
+        def _menu(self):
+            cubuk = tk.Menu(self)
+            self.config(menu=cubuk)
+            ayar = tk.Menu(cubuk, tearoff=0)
+            cubuk.add_cascade(label="Ayarlar", menu=ayar)
+            ayar.add_command(label="Tesseract'ı Göster...", command=self._tesseract_goster)
 
         def _kur(self):
             ust = ttk.Frame(self, padding=8)
@@ -187,6 +195,57 @@ if TK_VAR:
                 self.grafik_defter.add(f, text=ad)
                 self.grafik_cerceve[ad] = f
 
+        def _tesseract_dosya_sec(self) -> bool:
+            from verisonuc.ayarlar import tesseract_kaydet
+            from verisonuc.ocr_motor import tesseract_durum, tesseract_hazirla
+            yol = filedialog.askopenfilename(
+                title="tesseract.exe seçin",
+                filetypes=[("Tesseract", "tesseract.exe"), ("Program", "*.exe"), ("Tüm dosyalar", "*.*")],
+            )
+            if not yol:
+                return False
+            if Path(yol).name.lower() != "tesseract.exe":
+                messagebox.showwarning(BASLIK, "tesseract.exe dosyasını seçin.")
+                return False
+            tesseract_kaydet(yol)
+            tesseract_hazirla(yol)
+            durum, metin = tesseract_durum()
+            if durum == "hazir":
+                messagebox.showinfo(BASLIK, f"Tesseract kaydedildi:\n{yol}")
+                self._log(f"Tesseract: {yol}")
+                return True
+            messagebox.showwarning(BASLIK, metin or "Bu dosya Tesseract olarak kullanılamadı.")
+            return False
+
+        def _tesseract_goster(self):
+            self._tesseract_dosya_sec()
+
+        def _tesseract_diyalog(self, metin: str, yedek: bool) -> str:
+            pencere = tk.Toplevel(self)
+            pencere.title(BASLIK)
+            pencere.transient(self)
+            pencere.grab_set()
+            sonuc = {"v": "vazgec"}
+            ttk.Label(pencere, text=metin, wraplength=480, justify="left").pack(padx=12, pady=12)
+            dugme = ttk.Frame(pencere)
+            dugme.pack(pady=(0, 12))
+
+            def goster():
+                if self._tesseract_dosya_sec():
+                    sonuc["v"] = "bulundu"
+                    pencere.destroy()
+
+            def yedekle():
+                sonuc["v"] = "yedek"
+                pencere.destroy()
+
+            ttk.Button(dugme, text="Tesseract'ı Göster...", command=goster).pack(side="left", padx=4)
+            if yedek:
+                ttk.Button(dugme, text="Yedekle devam", command=yedekle).pack(side="left", padx=4)
+            ttk.Button(dugme, text="Vazgeç", command=pencere.destroy).pack(side="left", padx=4)
+            self.wait_window(pencere)
+            return sonuc["v"]
+
         def _pdf_sec(self):
             yol = filedialog.askopenfilename(
                 title="Veri raporu PDF",
@@ -231,15 +290,17 @@ if TK_VAR:
             except ValueError as e:
                 messagebox.showerror(BASLIK, str(e))
                 return
-            from verisonuc.ocr_motor import motor_sec
+            from verisonuc.ocr_motor import motor_sec, tesseract_durum
             _motor, uyari = motor_sec("otomatik")
-            if _motor == "yok":
-                messagebox.showerror(BASLIK, uyari or "Okuyucu bulunamadı.")
-                return
-            if uyari and _motor == "rapid":
-                devam = messagebox.askokcancel(BASLIK, uyari + "\n\nYedek okuyucu ile devam edilsin mi?")
-                if not devam:
+            if _motor != "tesseract":
+                secim = self._tesseract_diyalog(uyari or "Okuyucu bulunamadı.", yedek=_motor == "rapid")
+                if secim == "vazgec":
                     return
+                if secim == "bulundu":
+                    durum, _metin = tesseract_durum()
+                    if durum != "hazir":
+                        return
+                    _motor, uyari = "tesseract", ""
             self.iptal.clear()
             self.calisiyor = True
             self.ozet_btn.configure(state="disabled")
