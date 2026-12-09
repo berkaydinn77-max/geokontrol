@@ -2,7 +2,6 @@
 
 import math
 
-from geokontrol.capraz import peck_phi, sentetik_geoteknik_kabulleri
 from geokontrol.kazi import kategori, mononobe_okabe_ka, rankine_ka
 from geokontrol.motor import kontrol_et
 from geokontrol.oturma import (
@@ -15,7 +14,7 @@ from geokontrol.oturma import (
 )
 from geokontrol.sev import bishop, fellenius, sonsuz_sev
 from geokontrol.sivilasma import cn_tbdy, msf_tbdy, rd_tbdy
-from geokontrol.sonuc import DURUM_GECTI, DURUM_KALDI, DURUM_UYARI
+from geokontrol.sonuc import DURUM_GECTI, DURUM_KALDI
 from geokontrol.tamamlik import min_sondaj
 from geokontrol.zemin import gerilme
 from geokontrol.zemin_sinifi import harmonik, sinif_vs
@@ -110,18 +109,6 @@ def test_sondaj_sayisi():
     assert min_sondaj(250, 6)["n"] == 3
     assert min_sondaj(400, 6)["n"] == 4
     assert min_sondaj(1500, 2)["n"] >= 7
-
-
-def test_capraz_sentetik_celiski_ve_uyari():
-    uyari = kontrol_et({"proje": {"proje_adi": "yalniz geoteknik"}})
-    assert any(k.kod == "veri_raporu_yok" and k.durum == DURUM_UYARI for k in uyari)
-    veri = sentetik_geoteknik_kabulleri()
-    kalem = kontrol_et(veri)
-    assert any(k.kod == "phi_lab_sinir" and k.durum == DURUM_KALDI for k in kalem)
-    assert any(k.kod == "phi_spt_sinir" and k.durum == DURUM_KALDI for k in kalem)
-    assert any(k.kod == "spt_N_1" and k.durum == DURUM_KALDI for k in kalem)
-    assert any(k.kod == "yass_sinir" and k.durum == DURUM_KALDI for k in kalem)
-    assert peck_phi(10) < 32
 
 
 def test_ka_sismik_artar():

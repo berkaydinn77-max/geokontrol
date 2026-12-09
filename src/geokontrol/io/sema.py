@@ -245,35 +245,6 @@ TABLO: dict[str, list[tuple[str, str]]] = {
         ("tolerans_yuzde", "Tolerans (%)"),
         ("tolerans_mutlak", "Mutlak tolerans"),
     ],
-    "Veri_SPT": [
-        ("sondaj", "Sondaj (veri raporu)"),
-        ("derinlik_m", "Derinlik (m)"),
-        ("N", "Ham N"),
-        ("not", "ORNEK ise sentetik olduğu yazılır"),
-    ],
-    "Veri_Lab": [
-        ("sondaj", "Sondaj"),
-        ("derinlik_m", "Derinlik (m)"),
-        ("gamma_kN_m3", "γ (kN/m³)"),
-        ("c_kPa", "c (kPa)"),
-        ("phi_derece", "φ (°)"),
-        ("w_yuzde", "w (%)"),
-        ("LL", "LL"),
-        ("PL", "PL"),
-        ("PI", "PI"),
-        ("FC", "İnce dane (%)"),
-        ("cu_kPa", "cu (kPa)"),
-        ("Cc", "Cc"),
-    ],
-    "Veri_Vs": [
-        ("derinlik_ust_m", "Üst derinlik (m)"),
-        ("kalinlik_m", "Kalınlık (m)"),
-        ("vs_m_s", "Vs (m/s)"),
-    ],
-    "Veri_YASS": [
-        ("sondaj", "Sondaj"),
-        ("yass_m", "YASS (m)"),
-    ],
 }
 
 # Hangi skaler sayfa hangi veri anahtarına gider
@@ -297,10 +268,6 @@ TABLO_VERI = {
     "Sev_dilim": "dilimler",
     "Bolumler": "bolumler",
     "Tolerans": "tolerans",
-    "Veri_SPT": "veri_spt",
-    "Veri_Lab": "veri_lab",
-    "Veri_Vs": "veri_vs",
-    "Veri_YASS": "veri_yass",
 }
 
 EVET_ANAHTAR = {

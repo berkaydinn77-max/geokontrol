@@ -13,8 +13,8 @@ from geokontrol.sivilasma import rd_tbdy, tbdy_nokta
 from geokontrol.zemin_sinifi import harmonik, sinif_cu, sinif_n, sinif_vs
 
 KAYNAK = (
-    "Rapor iç tutarlılığı. Ham veri ayrı veri raporundan gelmediği için "
-    "yalnızca geoteknik rapordaki tablolar kullanıldı."
+    "Geoteknik raporun kendi tabloları arasındaki tutarlılık "
+    "(SPT özeti, Vs, laboratuvar ortalaması ve hesap tablosu)."
 )
 
 

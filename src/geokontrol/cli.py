@@ -8,16 +8,7 @@ from pathlib import Path
 
 from geokontrol import __version__
 from geokontrol.io.excel import oku, sablon_yaz
-from geokontrol.io.pdf_oku import oku_geoteknik, oku_veri_raporu
-
-
-def _pdf_veri(geoteknik: str, veri_pdf: str | None, ocr: bool) -> dict:
-    veri = oku_geoteknik(geoteknik, ocr=ocr)
-    if veri_pdf:
-        ham = oku_veri_raporu(veri_pdf, ocr=ocr)
-        for anahtar in ("veri_spt", "veri_lab", "veri_vs", "veri_yass"):
-            veri[anahtar] = ham.get(anahtar) or []
-    return veri
+from geokontrol.io.pdf_oku import oku_geoteknik
 from geokontrol.io.rapor import excel_yaz, html_yaz, pdf_yaz
 from geokontrol.motor import kontrol_et, ozet
 from geokontrol.ornek import ornek_veri
@@ -68,17 +59,15 @@ def main(argv: list[str] | None = None) -> int:
     p_sablon = alt.add_parser("sablon", help="Boş Excel şablonu üretir")
     p_sablon.add_argument("-o", "--cikti", default="sablon.xlsx")
 
-    p_pdf = alt.add_parser("pdf", help="PDF raporundan şablon doldurur (tahmin, sarı hücre)")
-    p_pdf.add_argument("rapor", nargs="?", help="Yalnızca geoteknik PDF (eski kullanım)")
+    p_pdf = alt.add_parser("pdf", help="Geoteknik rapor PDF'inden şablon doldurur")
+    p_pdf.add_argument("rapor", nargs="?", help="Geoteknik rapor PDF")
     p_pdf.add_argument("--geoteknik", help="Geoteknik rapor PDF")
-    p_pdf.add_argument("--veri", dest="veri_pdf", help="Veri raporu PDF")
     p_pdf.add_argument("--ocr", action="store_true", help="Metni az sayfalarda Türkçe Tesseract OCR")
     p_pdf.add_argument("-o", "--cikti", default="pdf_sablon.xlsx")
 
-    p_kon = alt.add_parser("kontrol", help="Excel veya PDF çiftini kontrol eder")
+    p_kon = alt.add_parser("kontrol", help="Excel veya geoteknik rapor PDF'ini kontrol eder")
     p_kon.add_argument("veri", nargs="?", help="Doldurulmuş Excel")
     p_kon.add_argument("--geoteknik", help="Geoteknik rapor PDF")
-    p_kon.add_argument("--veri", dest="veri_pdf", help="Veri raporu PDF")
     p_kon.add_argument("--ocr", action="store_true")
     p_kon.add_argument("-o", "--html", default="kontrol.html")
     p_kon.add_argument("--excel", default=None, help="Excel kontrol raporu")
@@ -100,16 +89,14 @@ def main(argv: list[str] | None = None) -> int:
             if not geo:
                 print("Geoteknik PDF gerekli: geokontrol pdf --geoteknik rapor.pdf", file=sys.stderr)
                 return 1
-            veri = _pdf_veri(geo, args.veri_pdf, args.ocr)
+            veri = oku_geoteknik(geo, ocr=args.ocr)
             sablon_yaz(args.cikti, veri, sarilar=set())
             print(f"PDF tahmini şablona yazıldı: {args.cikti}")
-            if not args.veri_pdf:
-                print("Veri raporu verilmedi. Ham veri kontrolleri bu şablonda boştur.")
-            print("Sarı değilse de PDF değerlerini gözden geçirin, sonra `geokontrol kontrol` çalıştırın.")
+            print("Çıkarılan değerleri gözden geçirin, sonra `geokontrol kontrol` çalıştırın.")
             return 0
         if args.komut == "kontrol":
             if args.geoteknik:
-                veri = _pdf_veri(args.geoteknik, args.veri_pdf, args.ocr)
+                veri = oku_geoteknik(args.geoteknik, ocr=args.ocr)
                 if args.sablon:
                     sablon_yaz(args.sablon, veri)
                     print(f"Doldurulan şablon: {args.sablon}")

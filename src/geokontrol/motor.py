@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from geokontrol import (
-    capraz,
     ic_tutarlilik,
     kazi,
     oturma,
@@ -187,10 +186,6 @@ def kontrol_et(veri: dict) -> list[Kalem]:
             _ekle(kalemler, ic_tutarlilik.hesapla(veri), tolerans)
         except (ValueError, ZeroDivisionError) as exc:
             _hata(kalemler, "İç tutarlılık", str(exc))
-    try:
-        _ekle(kalemler, capraz.hesapla(veri), tolerans)
-    except (ValueError, ZeroDivisionError) as exc:
-        _hata(kalemler, "Çapraz kontrol", str(exc))
     return kalemler
 
 

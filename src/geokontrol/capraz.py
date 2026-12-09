@@ -1,7 +1,7 @@
-"""Geoteknik rapor ile veri raporu çapraz kontrolü.
+"""Veri raporu ile geoteknik rapor çapraz kontrolü.
 
-Ham ölçüler veri raporundan, tasarım kabulleri geoteknik rapordan gelir.
-Veri raporu yoksa kontroller atlanır ve uyarı üretilir.
+Bu modül v1 komut satırına bağlı değildir. Sonraki aşamada
+`geokontrol kontrol --geoteknik ... --veri ...` buradan bağlanabilir.
 """
 
 from __future__ import annotations

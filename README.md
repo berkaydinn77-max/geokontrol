@@ -29,8 +29,7 @@ Bu bir tasarım programı değildir. Raporu imzalayan mühendis sorumludur.
 | Kazı kategorisi ve deplasman | KDYY Tablo 1.1, md. 2.12.7–2.12.10 | — | — |
 | Şevli kazı | KDYY şevli kazıyı kapsamaz | 2018/10 Genelge §2 (yürürlük notu, uyarı) | — |
 | Rapor bölümleri ve sondaj sayısı | Tebliğ EK-12, TBDY EK 16A | — | — |
-| Veri raporu çapraz kontrolü | Tebliğ: geoteknik rapor veri raporuna dayanır | — | Peck vd. 1974 φ korelasyonu |
-| Rapor içi tablo tutarlılığı | Raporun kendi SPT, Vs, laboratuvar özeti ve hesap tabloları | Veri raporunun yerine geçmez | — |
+| Rapor içi tablo tutarlılığı | Geoteknik rapordaki SPT, Vs, laboratuvar özeti ve hesap tablosu | — | — |
 
 Aynı tablo Excel şablonunun Kaynaklar sayfasındadır.
 
@@ -87,19 +86,11 @@ py -3.13 -m geokontrol sablon -o sablon.xlsx
 
 A sütunundaki anahtarları değiştirmeyin. C sütununu doldurun. Tablolarda 3. satırdan yazın.
 
-Yalnızca geoteknik PDF (veri raporu yoksa ham veri kontrolü uyarı ile atlanır; rapordaki SPT ve laboratuvar özet tabloları kendi içinde kontrol edilir):
+Geoteknik rapor PDF'i. Çıkarılan değerler Excel şablonuna yazılır, hesap kontrolü bu değerlerle yapılır. Rapordaki SPT, Vs ve laboratuvar özet tabloları kendi içlerinde de karşılaştırılır.
 
 ```bat
 py -3.13 -m geokontrol kontrol --geoteknik rapor.pdf -o kontrol.html --sablon doldurulmus.xlsx
 ```
-
-Geoteknik rapor ve veri raporu birlikte:
-
-```bat
-py -3.13 -m geokontrol kontrol --geoteknik rapor.pdf --veri veri_raporu.pdf -o kontrol.html
-```
-
-Ham ölçüler (SPT N, Vs, γ, c, φ, w, LL/PL, ince dane, cu, Cc, yeraltı suyu, tabaka) veri raporundan, tasarım kabulleri ve sonuçlar geoteknik rapordan okunur. İkisi uyuşmazsa veya seçilen φ, laboratuvar ve SPT korelasyonunun desteklediğinden yüksekse satır KALDI olur.
 
 Doldurulmuş Excel:
 
@@ -117,18 +108,11 @@ PDF çıkarımı tahmindir. Grafik sayfalarında sayı eksendedir; Türkçe Tess
 py -3.13 -m geokontrol ornek -o ornek
 ```
 
-Sentetik veri raporu örneği `examples/` altındadır ve kapağında **ORNEK / SENTETİK** yazar.
+Ekim 2026 tarihli örnek geoteknik raporun kontrol çıktısı `examples/gercek_geoteknik_kontrol.html` dosyasındadır. Kaynak PDF depoya konmamıştır.
 
-## İki rapor
+## Sonraki aşama
 
-Tebliğ, zemin ve temel etüdünü veri raporu ve geoteknik rapor olarak ayırır.
-
-- Veri raporu: sondaj logu, SPT, jeofizik, presiyometre, vane, laboratuvar.
-- Geoteknik rapor: tasarım parametresi ve hesap.
-
-Excel’de `Veri_SPT`, `Veri_Lab`, `Veri_Vs`, `Veri_YASS` sayfaları ham veridir. Diğer sayfalar geoteknik raporun kabulleri ve iddia edilen sonuçlarıdır.
-
-Veri raporu verilmezse program çalışır ve **UYARI** basar: ham veri kontrolleri atlandı. Geoteknik raporun içindeki özet tablolar (varsa) yine de birbirleriyle karşılaştırılır.
+Tebliğ, etüdü veri raporu ve geoteknik rapor olarak ayırır. Birinci sürüm yalnız geoteknik raporu okur. Veri raporu girişi (sondaj logu, ham SPT, jeofizik, presiyometre, vane, laboratuvar) ve bununla tasarım kabullerinin çapraz kontrolü sonraki sürüme bırakıldı. `geokontrol/capraz.py` ve `oku_veri_raporu` bu iş için duruyor; komut satırına bağlı değildir.
 
 ## Doğrulanamayan veya sınırlı hususlar
 

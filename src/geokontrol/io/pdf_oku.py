@@ -419,7 +419,7 @@ def oku_geoteknik(yol: str | Path, ocr: bool = False) -> dict:
 
 
 def oku_veri_raporu(yol: str | Path, ocr: bool = False) -> dict:
-    """Veri raporu PDF. ORNEK/sentetik dosyalar aynı etiketlerle okunur."""
+    """Veri raporu okuyucusu. v1 komut satırında yoktur; sonraki aşama için durur."""
     metin, tablolar, _dusuk = _metin_ve_tablolar(Path(yol), ocr=ocr)
     if "ORNEK" not in metin.upper() and "SENTETİK" not in metin.upper() and "SENTETIK" not in metin.upper():
         # Gerçek veri raporu da okunur; etiketler aynıdır.
