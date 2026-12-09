@@ -64,6 +64,8 @@ python -m zeminprofil3d sablon -o sablon.xlsx
 
 Windows'ta pywebview kurulabilirse 3B sekme Edge WebView2 ile Plotly gösterir. Kurulamazsa aynı sekmede yerleşik görünüm kalır. Kesit ve matris her zaman pencerenin içindedir.
 
+Aynı görünüm VeriSonuç penceresinin son sekmesidir. Nasıl eklenir: `docs/zeminprofil3d-sekme.md`. `zeminprofil3d.bat` aynı bileşeni tek başına açar.
+
 Örnek saha `examples/zeminprofil3d/ornek_saha.xlsx` dosyasındadır. Gerçek sondaj değildir.
 
 ## Test

@@ -59,7 +59,7 @@ def _acilamadi(metin: str) -> None:
 
 
 class Arayuz:
-    def __init__(self, tk, ttk, filedialog, messagebox, acilis: list[str] | None = None):
+    def __init__(self, tk, ttk, filedialog, messagebox, acilis: list[str] | None = None, cerceve=None):
         self.tk = tk
         self.ttk = ttk
         self.filedialog = filedialog
@@ -76,12 +76,19 @@ class Arayuz:
         self._webview_nesil = 0
         self._webview_hwnd = None
         self._duzen = None
+        self._gomulu = cerceve is not None
+        self.dosya = tk.StringVar()
 
-        _dpi()
-        self.pencere = tk.Tk()
-        self.pencere.title("ZeminProfil3D")
-        self.pencere.minsize(1100, 700)
-        self.pencere.protocol("WM_DELETE_WINDOW", self._kapat)
+        if cerceve is None:
+            _dpi()
+            self.pencere = tk.Tk()
+            self.kok = self.pencere
+            self.pencere.title("ZeminProfil3D")
+            self.pencere.minsize(1100, 700)
+            self.pencere.protocol("WM_DELETE_WINDOW", self._kapat)
+        else:
+            self.kok = cerceve
+            self.pencere = cerceve.winfo_toplevel()
         import tkinter.font as tkfont
 
         aileler = set(tkfont.families())
@@ -97,24 +104,26 @@ class Arayuz:
         self._Canvas = FigureCanvasTkAgg
         self._Toolbar = NavigationToolbar2Tk
         self._yerlestir()
+        self.kok.bind("<Configure>", self._boyutlandi, add="+")
         self.pencere.after(120, self._kuyruk_isle)
-        self._log(f"ZeminProfil3D {__version__}. Sonuçlar bu pencerede görünür.")
-        if acilis:
-            self.pencere.after(200, lambda: self._yukle(Path(acilis[0])))
+        if not self._gomulu:
+            self._log(f"ZeminProfil3D {__version__}. Sonuçlar bu pencerede görünür.")
+        if acilis and not self._gomulu:
+            self.pencere.after(200, lambda: self.yukle_excel(acilis[0]))
 
     def _yerlestir(self) -> None:
         tk, ttk = self.tk, self.ttk
-        ust = ttk.Frame(self.pencere, padding=(10, 8, 10, 0))
-        ust.pack(fill="x")
+        ust = ttk.Frame(self.kok, padding=(10, 8, 10, 0))
+        if not self._gomulu:
+            ust.pack(fill="x")
         ttk.Label(ust, text="ZeminProfil3D", style="Bas.TLabel").pack(side="left")
-        self.dosya = tk.StringVar()
         ttk.Entry(ust, textvariable=self.dosya).pack(side="left", fill="x", expand=True, padx=8)
         ttk.Button(ust, text="Aç", command=self._ac).pack(side="left")
         ttk.Button(ust, text="VeriSonuç'tan Aç", command=self._verisonuctan).pack(side="left", padx=(6, 0))
         ttk.Button(ust, text="Örnek veri", command=self._ornek).pack(side="left", padx=(6, 0))
         ttk.Button(ust, text="Boş şablon", command=self._sablon).pack(side="left", padx=(6, 0))
 
-        govde = ttk.Panedwindow(self.pencere, orient="horizontal")
+        govde = ttk.Panedwindow(self.kok, orient="horizontal")
         self._govde = govde
         sol = ttk.Frame(govde, padding=4)
         sag = ttk.Frame(govde, padding=4)
@@ -229,7 +238,7 @@ class Arayuz:
         )
         ipucu.pack(anchor="w", padx=4)
 
-        alt = ttk.Frame(self.pencere, padding=(10, 0, 10, 8))
+        alt = ttk.Frame(self.kok, padding=(10, 0, 10, 8))
         alt.pack(side="bottom", fill="x")
         self._govde.pack(fill="both", expand=True, padx=8, pady=8)
         self.durum = tk.StringVar(value="Hazır")
@@ -312,6 +321,46 @@ class Arayuz:
             return
         self._yukle(Path(yol))
 
+    def yukle_excel(self, yol) -> None:
+        self._yukle(Path(yol))
+
+    def yukle_sonuc(self, sonuc) -> None:
+        """VeriSonuç raporu, tablo sözlüğü veya Saha. Excel yazılmaz."""
+        from zeminprofil3d.bellek import saha_sonuctan
+
+        try:
+            saha = saha_sonuctan(sonuc)
+        except VeriHatasi as exc:
+            self._hata(exc)
+            return
+        self._saha_goster(saha, "VeriSonuç")
+
+    def temizle(self) -> None:
+        self._saha = None
+        self._sahne = None
+        self._kesit_sira = []
+        self._bilgi = {k: [] for k in self._bilgi}
+        self.agac.delete(*self.agac.get_children())
+        for fig in self.figur.values():
+            fig.clear()
+        for tuval in self.tuval.values():
+            tuval.draw_idle()
+        self._yazi(self.suphe, "Şüpheli değer yok.")
+        for cocuk in self.ata_cer.winfo_children():
+            cocuk.destroy()
+        for cocuk in self.deney_cer.winfo_children():
+            cocuk.destroy()
+        self.durum.set("Hazır")
+        self._log("Profil temizlendi.")
+
+    def _boyutlandi(self, _olay=None) -> None:
+        tuval = self.tuval.get("3b") if hasattr(self, "tuval") else None
+        if tuval is not None:
+            try:
+                tuval.draw_idle()
+            except Exception:
+                pass
+
     def _yukle(self, yol: Path) -> None:
         from zeminprofil3d.koordinat import yerel_oner
         from zeminprofil3d.oku import saha_oku
@@ -322,14 +371,17 @@ class Arayuz:
             self._hata(exc)
             return
         saha.uyarilar.extend(yerel_oner(saha.sondajlar))
-        self._saha = saha
         self.dosya.set(str(yol))
+        self._saha_goster(saha, yol.name)
+
+    def _saha_goster(self, saha, ad: str) -> None:
+        self._saha = saha
         self._tablo_doldur()
         self._deney_kutulari()
         self.gunluk.configure(state="normal")
         self.gunluk.delete("1.0", "end")
         self.gunluk.configure(state="disabled")
-        self._log(f"Açıldı: {yol.name}  ·  {len(saha.sondajlar)} sondaj, {len(saha.deneyler)} deney")
+        self._log(f"Açıldı: {ad}  ·  {len(saha.sondajlar)} sondaj, {len(saha.deneyler)} deney")
         for uyari in saha.uyarilar:
             self._log(uyari)
         self._suphe_doldur()
@@ -561,7 +613,21 @@ class Arayuz:
         self._bilgi["matris"] = matris_ciz(self.figur["matris"], self._sahne, secenek)
         self.tuval["matris"].draw_idle()
         self._bilgi["plan"] = plan_ciz(self.figur["plan"], self._sahne, secenek)
-        self.tuval["plan"].draw_idle()
+        for anahtar, tuval in self.tuval.items():
+            widget = tuval.get_tk_widget()
+            gen, yuk = widget.winfo_width(), widget.winfo_height()
+            if gen > 80 and yuk > 80:
+                self.figur[anahtar].set_size_inches(gen / self.figur[anahtar].dpi, yuk / self.figur[anahtar].dpi, forward=False)
+            tuval.draw()
+        self.pencere.after(120, self._ciz_sonra)
+
+    def _ciz_sonra(self) -> None:
+        if self._sahne is None:
+            return
+        try:
+            self.tuval["3b"].draw_idle()
+        except Exception:
+            pass
         for uyari in self._sahne.uyarilar:
             if uyari not in self.gunluk.get("1.0", "end"):
                 self._log(uyari)
@@ -874,12 +940,22 @@ def main(argv: list[str] | None = None) -> int:
     yollar = [a for a in (sys.argv[1:] if argv is None else argv) if not str(a).startswith("-")]
     try:
         import tkinter as tk
-        from tkinter import filedialog, messagebox, ttk
+
+        from zeminprofil3d.sekme import ProfilSekmesi
     except Exception as exc:
         _acilamadi("Pencere açılamadı.\n\nTkinter kurulu değil veya ekran yok.\n\n" + str(exc))
         return 1
     try:
-        Arayuz(tk, ttk, filedialog, messagebox, yollar).calistir()
+        _dpi()
+        pencere = tk.Tk()
+        pencere.title("ZeminProfil3D")
+        pencere.minsize(1100, 700)
+        sekme = ProfilSekmesi(pencere)
+        sekme.pack(fill="both", expand=True)
+        pencere.protocol("WM_DELETE_WINDOW", sekme.panel._kapat)
+        if yollar:
+            pencere.after(200, lambda: sekme.yukle_excel(yollar[0]))
+        pencere.mainloop()
     except tk.TclError as exc:
         _acilamadi("Pencere açılamadı.\n\nEkran bulunamadı.\n\n" + str(exc))
         return 1
