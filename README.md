@@ -35,11 +35,15 @@ Aynı tablo Excel şablonunun Kaynaklar sayfasındadır.
 
 ## Kurulum (Windows, Python 3.13)
 
-Program Python 3.10 ve üzerinde çalışır. Windows kurulumu **Python 3.13** içindir (Microsoft Store sürümü `py -3.13` ile açılır). Bağımlılıklar (openpyxl, pdfplumber, PyMuPDF 1.x, fpdf2) bu sürümde tekerlek ile kurulur.
+Program Python 3.10 ve üzerinde çalışır. Windows kurulumu Microsoft Store **Python 3.13** içindir. Komut İstemi'nde `python --version` 3.13 yazmalıdır. Betikler bu `python` komutunu kullanır. `python --version` çalışmazsa `py -3.13` denenir; `py` önce çağrılmaz.
+
+Bağımlılıklar (openpyxl, pdfplumber, PyMuPDF 1.x, fpdf2) bu sürümde tekerlek ile kurulur.
 
 ### 1. Git for Windows
 
 https://git-scm.com/download/win adresinden kurun. Kurulum sorularında varsayılanlar yeterlidir.
+
+`git` tanınmıyorsa program `C:\Program Files\Git\cmd\git.exe` yolundadır. `kontrol.bat` ve `guncelle.bat` önce `git` komutuna, yoksa bu dosyaya bakar.
 
 Python 3.13 yüklü değilse Microsoft Store'dan Python 3.13 kurun. python.org kurulumunda ilk ekranda **Add python.exe to PATH** kutusunu işaretleyin.
 
@@ -51,8 +55,15 @@ Komut İstemi:
 cd %USERPROFILE%\Documents
 git clone https://github.com/berkaydinn77-max/geokontrol.git
 cd geokontrol
-py -3.13 -m pip install -U pip
-py -3.13 -m pip install -e .
+python -m pip install -U pip
+python -m pip install -e .
+```
+
+`git` tanınmazsa klon:
+
+```bat
+cd %USERPROFILE%\Documents
+"%ProgramFiles%\Git\cmd\git.exe" clone https://github.com/berkaydinn77-max/geokontrol.git
 ```
 
 Depo özeldir. `git clone` sırasında GitHub tarayıcı giriş penceresi bir kez açılır.
@@ -60,17 +71,17 @@ Depo özeldir. `git clone` sırasında GitHub tarayıcı giriş penceresi bir ke
 İsterseniz sanal ortam (zorunlu değil):
 
 ```bat
-py -3.13 -m venv .venv
+python -m venv .venv
 .venv\Scripts\activate
-py -3.13 -m pip install -U pip
-py -3.13 -m pip install -e .
+python -m pip install -U pip
+python -m pip install -e .
 ```
 
-`py -3.13` kayıtlı Python 3.13'ü açar. Denetim:
+Denetim:
 
 ```bat
-py -3.13 --version
-py -3.13 -m geokontrol --surum
+python --version
+python -m geokontrol --surum
 ```
 
 ### macOS ve Linux
@@ -84,7 +95,7 @@ python3.13 -m pip install -e .
 Boş şablon:
 
 ```bat
-py -3.13 -m geokontrol sablon -o sablon.xlsx
+python -m geokontrol sablon -o sablon.xlsx
 ```
 
 A sütunundaki anahtarları değiştirmeyin. C sütununu doldurun. Tablolarda 3. satırdan yazın.
@@ -92,13 +103,13 @@ A sütunundaki anahtarları değiştirmeyin. C sütununu doldurun. Tablolarda 3.
 Geoteknik rapor PDF'i. Çıkarılan değerler Excel şablonuna yazılır, hesap kontrolü bu değerlerle yapılır. Rapordaki SPT, Vs ve laboratuvar özet tabloları kendi içlerinde de karşılaştırılır.
 
 ```bat
-py -3.13 -m geokontrol kontrol --geoteknik rapor.pdf -o kontrol.html --sablon doldurulmus.xlsx
+python -m geokontrol kontrol --geoteknik rapor.pdf -o kontrol.html --sablon doldurulmus.xlsx
 ```
 
 Doldurulmuş Excel:
 
 ```bat
-py -3.13 -m geokontrol kontrol veri.xlsx -o kontrol.html
+python -m geokontrol kontrol veri.xlsx -o kontrol.html
 ```
 
 Çıkış kodu: KALDI varsa 2, aksi halde 0.
@@ -107,16 +118,16 @@ Rapor kontrolü: PDF dosyasını `kontrol.bat` üzerine sürükleyip bırakın. 
 
 ## Güncelleme
 
-Elle güncellemek için `guncelle.bat` dosyasına çift tıklayın. Betik depo klasöründe `git pull` çalıştırır (bu klonda `origin` GitHub'dır), ardından `py -3.13 -m pip install -e .` kurar. Sonuç Türkçe yazılır. Pencere açık kalır; kapatmak için bir tuşa basın.
+Elle güncellemek için `guncelle.bat` dosyasına çift tıklayın. Betik depo klasöründe `git pull` çalıştırır (bu klonda `origin` GitHub'dır), ardından `python -m pip install -e .` kurar. `python --version` çalışmazsa `py -3.13` kullanılır. Sonuç Türkçe yazılır. Pencere açık kalır; kapatmak için bir tuşa basın.
 
-PDF'yi `kontrol.bat` üzerine bırakmak da günceller. Betik her çalışmasında, nereden açılırsa açılsın, kendi klasöründe `git pull` dener. Yeni kayıt geldiyse yalnızca o zaman `py -3.13 -m pip install -e . -q` kurar. Çekme başarısız olursa (internet yoksa vb.) kısa bir uyarı yazar ve eldeki sürümle kontrole devam eder; kontrolü durdurmaz. Ardından hesabı çalıştırır ve `kontrol.html` dosyasını açar. `guncelle.bat` elle güncelleme olarak durur.
+PDF'yi `kontrol.bat` üzerine bırakmak da günceller. Betik her çalışmasında, nereden açılırsa açılsın, kendi klasöründe `git pull` dener. `git` komutu yoksa `C:\Program Files\Git\cmd\git.exe` kullanılır. Yeni kayıt geldiyse yalnızca o zaman `python -m pip install -e . -q` kurar. Git yoksa veya çekme başarısız olursa kısa bir uyarı yazar ve eldeki sürümle kontrole devam eder; kontrolü durdurmaz. Ardından hesabı `python -m geokontrol` ile çalıştırır ve `kontrol.html` dosyasını açar. `guncelle.bat` elle güncelleme olarak durur.
 
 PDF çıkarımı tahmindir. Grafik sayfalarında sayı eksendedir; Türkçe Tesseract (`--ocr`) bu grafiklerden güvenilir sayı çıkarmaz, bu yüzden varsayılan kapalıdır. Taranmış (görüntüsü alınmış) sayfalar için Tesseract kuruluysa `--ocr` eklenebilir.
 
 Örnek hesap dosyası (gerçek sondaj değildir):
 
 ```bat
-py -3.13 -m geokontrol ornek -o ornek
+python -m geokontrol ornek -o ornek
 ```
 
 Ekim 2026 tarihli örnek geoteknik raporun kontrol çıktısı `examples/gercek_geoteknik_kontrol.html` dosyasındadır. Kaynak PDF depoya konmamıştır.
@@ -142,8 +153,8 @@ Tebliğ, etüdü veri raporu ve geoteknik rapor olarak ayırır. Birinci sürüm
 ## Test
 
 ```bat
-py -3.13 -m pip install -e ".[dev]"
-py -3.13 -m pytest
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
 Bu depo Python 3.13.18 üzerinde kurulup test edilmiştir.

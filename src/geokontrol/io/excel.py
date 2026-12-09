@@ -166,7 +166,7 @@ def _kullanim_sayfasi(ws):
         "GEOKONTROL — geoteknik etüt raporu hesap kontrolü",
         "",
         "Bu dosyayı doldurup şu komutla kontrol edin (Windows, Python 3.13):",
-        "    py -3.13 -m geokontrol kontrol bu_dosya.xlsx -o kontrol.html",
+        "    python -m geokontrol kontrol bu_dosya.xlsx -o kontrol.html",
         "",
         "Nasıl doldurulur",
         "1. Her sayfada A sütunu anahtardır; değiştirmeyin.",
