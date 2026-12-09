@@ -144,28 +144,100 @@ def _ozet_sayilar(tablolar, baslik_parcasi: str, deger_sutunu: int) -> tuple[lis
     return liste, ortalama
 
 
+def _kolon_etiketi(ust, alt) -> str:
+    """İki başlık satırından kolon adı. Alt başlık (G+Q) üst span'dan önce gelir."""
+    alt_m = " ".join(str(alt or "").replace("\n", " ").split())
+    ust_m = " ".join(str(ust or "").replace("\n", " ").split())
+    return alt_m or ust_m
+
+
+def bloklari_tablodan(tablo) -> list[dict]:
+    """Blok özet tablosu. qt, oturma (cm) ve yük birleşimleri ayrı kolonlardır.
+
+    Yatak katsayısı (kv, ton/m³) taban gerilmesi değildir; qo karşılaştırmasına girmez.
+    """
+    if not tablo or len(tablo) < 2:
+        return []
+    bas = " ".join(str(h or "") for satir in tablo[:2] for h in (satir or []))
+    if "Blok" not in bas:
+        return []
+    if "Oturma" not in bas and "oturma" not in bas.lower() and "qt" not in bas.lower() and "Dayan" not in bas:
+        return []
+    ust = list(tablo[0] or [])
+    alt = list(tablo[1] or []) if len(tablo) > 1 else []
+    gen = max(len(ust), len(alt), max((len(s or []) for s in tablo), default=0))
+    etiket = []
+    for i in range(gen):
+        u = ust[i] if i < len(ust) else None
+        a = alt[i] if i < len(alt) else None
+        etiket.append(norm(_kolon_etiketi(u, a)))
+
+    def kolon(*parcalar: str) -> int | None:
+        for i, ad in enumerate(etiket):
+            if any(p in ad for p in parcalar):
+                return i
+        return None
+
+    i_ad = kolon("blok")
+    i_qt = kolon("qt", "dayanim", "tasima gucu", "tasima")
+    i_ot = kolon("oturma")
+    i_kv = kolon("yatak", "kv", "ton/m")
+    gerilme_kolon: list[tuple[int, str]] = []
+    for i, ad in enumerate(etiket):
+        if i in {i_ad, i_qt, i_ot, i_kv}:
+            continue
+        if not ad:
+            continue
+        if any(p in ad for p in ("g+q", "g + q", "1.4", "1,4", "deprem", "gerilme")):
+            ham = _kolon_etiketi(ust[i] if i < len(ust) else "", alt[i] if i < len(alt) else "")
+            gerilme_kolon.append((i, ham or f"gerilme {i}"))
+    # Başlık satırı veri gibi okunmasın: ilk "Blok" içeren ve sayısal qt'si olan satır.
+    veri_bas = 1
+    for i, satir in enumerate(tablo):
+        if not satir or not satir[0]:
+            continue
+        if "Blok" in str(satir[0]) and _hucre_sayi(satir[1] if len(satir) > 1 else None) is not None:
+            veri_bas = i
+            break
+    bulunan = []
+    for satir in tablo[veri_bas:]:
+        if not satir or not any(satir):
+            continue
+        ad_h = satir[i_ad] if i_ad is not None and i_ad < len(satir) else satir[0]
+        if not ad_h or "Blok" not in str(ad_h):
+            continue
+        qt = _hucre_sayi(satir[i_qt]) if i_qt is not None and i_qt < len(satir) else _hucre_sayi(satir[1] if len(satir) > 1 else None)
+        oturma = _hucre_sayi(satir[i_ot]) if i_ot is not None and i_ot < len(satir) else _hucre_sayi(satir[2] if len(satir) > 2 else None)
+        if not gerilme_kolon and len(satir) >= 6:
+            # Eski düzen: ad, qt, oturma, üç gerilme, kv. kv (son sayı) alınmaz.
+            son = i_kv if i_kv is not None else len(satir) - 1
+            gerilme_kolon = [(j, f"gerilme {j}") for j in range(3, min(son, 6))]
+        adli = {}
+        for j, adg in gerilme_kolon:
+            if j < len(satir) and (i_kv is None or j != i_kv):
+                deger = _hucre_sayi(satir[j])
+                if deger is not None:
+                    adli[adg] = deger
+        kv = _hucre_sayi(satir[i_kv]) if i_kv is not None and i_kv < len(satir) else None
+        if qt is None:
+            continue
+        degerlendirme = str(satir[-1] or "")
+        bulunan.append({
+            "ad": str(ad_h).replace("\n", " ").strip(),
+            "qt_kPa": qt,
+            "oturma_cm": oturma,
+            "gerilmeler_adli": adli,
+            "gerilmeler": list(adli.values()),
+            "kv_ton_m3": kv,
+            "degerlendirme": degerlendirme,
+        })
+    return bulunan
+
+
 def _bloklar(tablolar) -> list[dict]:
     bulunan = []
     for tablo in tablolar:
-        if not tablo or not tablo[0] or not tablo[0][0]:
-            continue
-        if "Blok" not in str(tablo[0][0]):
-            continue
-        for satir in tablo[2:]:
-            if not satir or not satir[0] or "Blok" not in str(satir[0]):
-                continue
-            qt = _hucre_sayi(satir[1])
-            oturma = _hucre_sayi(satir[2])
-            ger = [_hucre_sayi(satir[i]) for i in (3, 4, 5) if i < len(satir)]
-            if qt is None:
-                continue
-            bulunan.append({
-                "ad": str(satir[0]).replace("\n", " ").strip(),
-                "qt_kPa": qt,
-                "oturma_cm": oturma,
-                "gerilmeler": [g for g in ger if g is not None],
-                "degerlendirme": str(satir[-1] or ""),
-            })
+        bulunan.extend(bloklari_tablodan(tablo))
     return bulunan
 
 

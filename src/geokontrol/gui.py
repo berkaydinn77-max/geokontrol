@@ -10,7 +10,6 @@ import subprocess
 import sys
 import threading
 import traceback
-import webbrowser
 from pathlib import Path
 
 from geokontrol import __version__
@@ -84,10 +83,6 @@ def _dosya_ac(yol: Path) -> None:
     subprocess.run(komut, check=False)
 
 
-def _tarayici_ac(yol: Path) -> None:
-    webbrowser.open(yol.resolve().as_uri())
-
-
 class Arayuz:
     def __init__(self, tk, ttk, filedialog, scrolled, yollar: list[str]):
         self.tk = tk
@@ -97,7 +92,13 @@ class Arayuz:
         self._mesgul = False
         self._kuyruk: queue.Queue = queue.Queue()
         self.son_html: Path | None = None
+        self.son_excel: Path | None = None
         self.son_klasor: Path | None = None
+        self.son_pdf: Path | None = None
+        self._agac = None
+        self._secili: dict = {}
+        self._rozetler: dict = {}
+        self._otomatik = bool(yollar)
         self._kilit: list = []
         self._pdf_widgetlar: list = []
         self._excel_widgetlar: list = []
@@ -132,10 +133,12 @@ class Arayuz:
         self._boyut()
         self._log(f"GEOKONTROL sürüm {__version__}")
         self._log(
-            "PDF seçin veya Excel veri dosyasını işaretleyip dosyayı seçin. "
-            "Ardından Kontrol Et'e basın."
+            "Sonuçlar bu pencerede, raporun başlık sırasıyla gösterilir. "
+            "Tarayıcı açılmaz."
         )
         self.pencere.after(100, self._kuyruk_isle)
+        if self._otomatik and (self.pdf_var.get() or self.excel_var.get()):
+            self.pencere.after(250, self._kontrol)
 
     def _font(self, boyut: int, kalin: bool = False):
         return (self.aile, boyut, "bold" if kalin else "normal")
@@ -284,17 +287,8 @@ class Arayuz:
         self.cubuk.pack(fill="x", pady=(10, 2))
         ttk.Label(dis, textvariable=self.durum).pack(anchor="w")
 
-        # Özet ve düğmeler alta sabitlenir; günlük kalan yeri kullanır.
-        alt = ttk.Frame(dis)
-        alt.pack(side="bottom", fill="x", pady=(8, 0))
         ozet = ttk.Frame(dis)
-        ozet.pack(side="bottom", fill="x", pady=(8, 0))
-
-        self.log = self.scrolled(
-            dis, height=4, wrap="word", font=self._font(9), state="normal"
-        )
-        self.log.pack(fill="both", expand=True, pady=(6, 0))
-        self.log.bind("<Key>", self._log_tus)
+        ozet.pack(fill="x", pady=(6, 0))
         self.sayilar = {}
         for durum in DURUM_SIRASI:
             renk = _RENK[durum]
@@ -313,13 +307,86 @@ class Arayuz:
             etiket.pack()
             self.sayilar[durum] = etiket
 
-        self.btn_rapor = ttk.Button(alt, text="Raporu Aç", command=self._raporu_ac)
+        süz = ttk.Frame(dis)
+        süz.pack(fill="x", pady=(6, 0))
+        self.filtre = tk.StringVar(value="tumu")
+        for yazi, deger in (
+            ("Tümü", "tumu"),
+            ("Yalnız KALDI", "kaldi"),
+            ("Yalnız UYARI", "uyari"),
+        ):
+            ttk.Radiobutton(
+                süz, text=yazi, value=deger, variable=self.filtre, command=self._agaci_ciz
+            ).pack(side="left", padx=(0, 10))
+        ttk.Label(süz, text="Ara").pack(side="left", padx=(8, 4))
+        self.ara = tk.StringVar()
+        ara = ttk.Entry(süz, textvariable=self.ara, width=28)
+        ara.pack(side="left", fill="x", expand=True)
+        self.ara.trace_add("write", lambda *_a: self._agaci_ciz())
+
+        bol = ttk.Panedwindow(dis, orient="horizontal")
+        bol.pack(fill="both", expand=True, pady=(6, 0))
+        sol = ttk.Frame(bol)
+        sag = ttk.Frame(bol)
+        bol.add(sol, weight=1)
+        bol.add(sag, weight=2)
+        self.agac_gorunum = ttk.Treeview(
+            sol, columns=("durum", "adet"), show="tree headings", selectmode="browse"
+        )
+        self.agac_gorunum.heading("#0", text="Rapor başlığı")
+        self.agac_gorunum.heading("durum", text="Durum")
+        self.agac_gorunum.heading("adet", text="Adet")
+        self.agac_gorunum.column("#0", width=280, stretch=True)
+        self.agac_gorunum.column("durum", width=120, stretch=False)
+        self.agac_gorunum.column("adet", width=48, stretch=False)
+        for durum, renk in _RENK.items():
+            self.agac_gorunum.tag_configure(durum, foreground=renk)
+        self.agac_gorunum.pack(fill="both", expand=True, side="left")
+        kaydir_agac = ttk.Scrollbar(sol, command=self.agac_gorunum.yview)
+        kaydir_agac.pack(side="right", fill="y")
+        self.agac_gorunum.configure(yscrollcommand=kaydir_agac.set)
+        self.agac_gorunum.bind("<<TreeviewSelect>>", self._baslik_secildi)
+
+        self.detay = ttk.Treeview(
+            sag,
+            columns=("parametre", "rapor", "hesap", "fark", "durum", "sayfa", "yonetmelik"),
+            show="headings",
+            selectmode="browse",
+        )
+        basliklar = (
+            ("parametre", "Parametre", 220),
+            ("rapor", "Raporda", 90),
+            ("hesap", "GeoKontrol", 90),
+            ("fark", "Fark", 70),
+            ("durum", "Durum", 110),
+            ("sayfa", "Sayfa", 50),
+            ("yonetmelik", "Yönetmelik maddesi", 220),
+        )
+        for anahtar, yazi, gen in basliklar:
+            self.detay.heading(anahtar, text=yazi)
+            self.detay.column(anahtar, width=gen, stretch=anahtar in {"parametre", "yonetmelik"})
+        for durum, renk in _RENK.items():
+            self.detay.tag_configure(durum, foreground=renk)
+        self.detay.pack(fill="both", expand=True)
+        self.detay.bind("<<TreeviewSelect>>", self._kalem_secildi)
+        self.detay.bind("<Double-1>", self._sayfa_ac)
+        self.aciklama = self.scrolled(sag, height=6, wrap="word", font=self._font(9), state="disabled")
+        self.aciklama.pack(fill="x", pady=(4, 0))
+
+        self.log = self.scrolled(dis, height=3, wrap="word", font=self._font(9), state="normal")
+        self.log.pack(fill="x", pady=(6, 0))
+        self.log.bind("<Key>", self._log_tus)
+
+        alt = ttk.Frame(dis)
+        alt.pack(fill="x", pady=(8, 0))
+        self.btn_rapor = ttk.Button(alt, text="Dışa Aktar", command=self._disa_aktar)
         self.btn_klasor = ttk.Button(alt, text="Klasörü Aç", command=self._klasoru_ac)
         self.btn_guncelle = ttk.Button(alt, text="Güncelle", command=self._guncelle)
         self.btn_rapor.pack(side="left")
         self.btn_klasor.pack(side="left", padx=(6, 0))
         self.btn_guncelle.pack(side="right")
         self._kilit.append(self.btn_guncelle)
+        self._rozet_hazirla()
 
     def _satir(self, parent, var, dugmeler):
         cer = self.ttk.Frame(parent)
@@ -554,17 +621,21 @@ class Arayuz:
 
     def _kontrol_bitti(self, sonuc: KontrolCiktisi) -> None:
         self.son_html = sonuc.html
+        self.son_excel = sonuc.excel
         self.son_klasor = sonuc.klasor
+        self.son_pdf = sonuc.pdf_kaynak
+        self._agac = sonuc.agac
         for durum in DURUM_SIRASI:
             self.sayilar[durum].configure(text=str(sonuc.ozet.get(durum, 0)))
+        self._agaci_ciz()
         self._mesgul_ayarla(False)
         self.cubuk.configure(mode="determinate", value=100)
         if sonuc.ozet.get(DURUM_KALDI, 0):
-            self.durum.set("Bitti. KALDI (FAIL) maddeleri var; rapora bakın.")
+            self.durum.set("Bitti. KALDI maddeleri soldaki başlık ağacında.")
         elif sonuc.ozet.get(DURUM_UYARI, 0):
-            self.durum.set("Bitti. UYARI maddeleri var.")
+            self.durum.set("Bitti. UYARI maddeleri soldaki başlık ağacında.")
         else:
-            self.durum.set("Bitti.")
+            self.durum.set("Bitti. Sonuçlar bu pencerede.")
 
     def _kontrol_hata(self, mesaj: str, ayrinti: str) -> None:
         self._mesgul_ayarla(False)
@@ -595,14 +666,17 @@ class Arayuz:
         except OSError as exc:
             self._hata("Şablon yazıldı, açılamadı.", str(exc))
 
-    def _raporu_ac(self) -> None:
+    def _disa_aktar(self) -> None:
+        """HTML ve Excel paylaşım dosyası. Tarayıcı açılmaz."""
         if self.son_html is None or not self.son_html.is_file():
-            self._hata("Açılacak rapor yok. Önce Kontrol Et'e basın.")
+            self._hata("Dışa aktarılacak sonuç yok. Önce Kontrol Et'e basın.")
             return
-        try:
-            _tarayici_ac(self.son_html)
-        except OSError as exc:
-            self._hata("Rapor açılamadı.", str(exc))
+        satirlar = [str(self.son_html)]
+        if self.son_excel is not None and self.son_excel.is_file():
+            satirlar.append(str(self.son_excel))
+        self._bilgi(
+            "Paylaşım dosyaları hazır. Tarayıcı açılmadı.\n\n" + "\n".join(satirlar)
+        )
 
     def _klasoru_ac(self) -> None:
         if self.son_klasor is None or not self.son_klasor.is_dir():
@@ -732,6 +806,168 @@ class Arayuz:
         pencere.grab_set()
         pencere.bind("<Escape>", lambda _e: pencere.destroy())
         pencere.resizable(False, False)
+
+    def _rozet_hazirla(self) -> None:
+        for durum, renk in _RENK.items():
+            img = self.tk.PhotoImage(width=12, height=12)
+            img.put(renk, to=(0, 0, 12, 12))
+            self._rozetler[durum] = img
+
+    def _agaci_ciz(self) -> None:
+        if not hasattr(self, "agac_gorunum"):
+            return
+        self.agac_gorunum.delete(*self.agac_gorunum.get_children())
+        self._secili.clear()
+        agac = self._agac
+        if agac is None:
+            return
+        from geokontrol.baslik import durum_yig, norm_tr
+
+        sorgu = norm_tr(self.ara.get() or "")
+        filtre = self.filtre.get()
+
+        def uygun(baslik) -> bool:
+            durum, say = durum_yig(baslik)
+            if filtre == "kaldi" and say.get(DURUM_KALDI, 0) == 0 and baslik.kimlik not in {"eksik", "disari"}:
+                if not any(uygun(c) for c in baslik.cocuklar):
+                    return False
+            if filtre == "uyari" and say.get(DURUM_UYARI, 0) == 0 and say.get(DURUM_KALDI, 0) == 0:
+                if not any(uygun(c) for c in baslik.cocuklar):
+                    return False
+            if sorgu and sorgu not in norm_tr(baslik.tam_ad if baslik.numara else baslik.ad):
+                if not any(uygun(c) for c in baslik.cocuklar):
+                    return False
+            return True
+
+        def ekle(parent, baslik) -> None:
+            if not uygun(baslik):
+                return
+            durum, say = durum_yig(baslik)
+            adet = sum(say.values())
+            yazi = baslik.tam_ad if baslik.numara else baslik.ad
+            img = self._rozetler.get(durum)
+            secenek = {
+                "text": yazi,
+                "values": (durum, adet or ""),
+                "tags": ((durum,) if durum else ()),
+            }
+            if img is not None:
+                secenek["image"] = img
+            iid = self.agac_gorunum.insert(parent, "end", **secenek)
+            self._secili[iid] = baslik
+            for cocuk in baslik.cocuklar:
+                ekle(iid, cocuk)
+            self.agac_gorunum.item(iid, open=True)
+
+        for kok in list(agac.kokler) + [agac.eksik, agac.disari]:
+            ekle("", kok)
+        ilk = self.agac_gorunum.get_children()
+        if ilk:
+            self.agac_gorunum.selection_set(ilk[0])
+            self.agac_gorunum.focus(ilk[0])
+            self._baslik_goster(self._secili.get(ilk[0]))
+
+    def _baslik_secildi(self, _olay=None) -> None:
+        secim = self.agac_gorunum.selection()
+        if not secim:
+            return
+        self._baslik_goster(self._secili.get(secim[0]))
+
+    def _gorunen_kalemler(self, baslik):
+        filtre = self.filtre.get()
+        kalemler = list(baslik.kalemler)
+        if filtre == "kaldi":
+            return [k for k in kalemler if k.durum == DURUM_KALDI]
+        if filtre == "uyari":
+            return [k for k in kalemler if k.durum in {DURUM_UYARI, DURUM_KALDI}]
+        return kalemler
+
+    def _baslik_goster(self, baslik) -> None:
+        self.detay.delete(*self.detay.get_children())
+        self._detay_kalem = {}
+        if baslik is None:
+            self._yazi_yaz("")
+            return
+        from geokontrol.sonuc import tr_sayi
+
+        for i, k in enumerate(self._gorunen_kalemler(baslik)):
+            if isinstance(k.fark_yuzde, float):
+                fark = tr_sayi(k.fark_yuzde, 1) + " %"
+            elif k.fark is not None:
+                fark = tr_sayi(k.fark) if isinstance(k.fark, float) else str(k.fark)
+            else:
+                fark = "—"
+            rapor = tr_sayi(k.rapor) if isinstance(k.rapor, float) else (k.rapor if k.rapor is not None else "—")
+            hesap = tr_sayi(k.hesap) if isinstance(k.hesap, float) else (k.hesap if k.hesap is not None else "—")
+            iid = self.detay.insert(
+                "", "end",
+                values=(k.ad, rapor, hesap, fark, k.durum, k.sayfa or baslik.sayfa or "—", k.kaynak),
+                tags=(k.durum,),
+            )
+            self._detay_kalem[iid] = k
+        notlar = []
+        if baslik.sayfa:
+            notlar.append(f"Sayfa {baslik.sayfa}–{baslik.sayfa_bit or baslik.sayfa}.")
+        if baslik.moduller:
+            notlar.append("Eşlenen kontroller: " + ", ".join(baslik.moduller) + ".")
+        self._yazi_yaz(" ".join(notlar))
+        ilk = self.detay.get_children()
+        if ilk:
+            self.detay.selection_set(ilk[0])
+            self._kalem_metni(self._detay_kalem[ilk[0]])
+
+    def _kalem_secildi(self, _olay=None) -> None:
+        secim = self.detay.selection()
+        if not secim:
+            return
+        kalem = getattr(self, "_detay_kalem", {}).get(secim[0])
+        if kalem is not None:
+            self._kalem_metni(kalem)
+
+    def _kalem_metni(self, k) -> None:
+        ara = ", ".join(f"{a}={b}" for a, b in list(k.ara.items())[:12])
+        parca = [
+            k.ad,
+            "Formül: " + (k.formul or "—"),
+            "Yönetmelik: " + (k.kaynak or "—"),
+            "Not: " + (k.not_ or "—"),
+        ]
+        if getattr(k, "girdi_notu", ""):
+            parca.append("Girdi: " + k.girdi_notu)
+        if ara:
+            parca.append("Ara değerler: " + ara)
+        self._yazi_yaz("\n".join(parca))
+
+    def _yazi_yaz(self, metin: str) -> None:
+        self.aciklama.configure(state="normal")
+        self.aciklama.delete("1.0", "end")
+        self.aciklama.insert("1.0", metin)
+        self.aciklama.configure(state="disabled")
+
+    def _sayfa_ac(self, _olay=None) -> None:
+        secim = self.detay.selection()
+        if not secim or self.son_pdf is None:
+            return
+        kalem = getattr(self, "_detay_kalem", {}).get(secim[0])
+        sayfa = None
+        if kalem is not None and kalem.sayfa:
+            sayfa = int(kalem.sayfa)
+        self._pdf_sayfasi(self.son_pdf, sayfa)
+
+    def _pdf_sayfasi(self, yol: Path, sayfa: int | None) -> None:
+        if sys.platform == "win32":
+            try:
+                os.startfile(str(yol))  # noqa: S606
+                return
+            except OSError as exc:
+                self._hata("PDF açılamadı.", str(exc))
+                return
+        try:
+            subprocess.Popen(["xdg-open", str(yol)])
+        except OSError as exc:
+            self._hata("PDF açılamadı.", str(exc))
+        if sayfa:
+            self._log(f"PDF açıldı. İlgili sayfa: {sayfa}.")
 
     def calistir(self) -> None:
         self.pencere.mainloop()

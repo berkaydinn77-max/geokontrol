@@ -103,7 +103,7 @@ Pencerede:
 1. **Geoteknik rapor (PDF)** işaretliyken PDF'yi seçin. Seç düğmesi ve yapıştırılan yol aynı işe yarar. İsterseniz doldurulan Excel şablonunun kaydedileceği yeri de seçin; PDF'den okunan değerler o dosyaya yazılır.
 2. Yalnız hazır Excel ile kontrol için **Excel veri dosyası**nı işaretleyip `.xlsx` dosyasını seçin.
 3. Çıktı klasörü boşsa `kontrol.html`, PDF'nin (Excel modunda dosyanın) yanına yazılır.
-4. **Kontrol Et**'e basın. Bitince rapordaki dört sonuç sayılır: **GEÇTİ (PASS)**, **UYARI (WARNING)**, **KALDI (FAIL)**, **BİLGİ**. **Raporu Aç**, `kontrol.html` dosyasını tarayıcıda açar. **Klasörü Aç**, çıktının klasörünü açar.
+4. **Kontrol Et**'e basın. Sonuçlar pencerenin içinde, raporun kendi başlık sırasıyla görünür: solda başlık ağacı, sağda seçilen başlığın hesapları. Tarayıcı açılmaz. **Dışa Aktar**, paylaşmak için `kontrol.html` ve Excel yazar. **Klasörü Aç**, çıktının klasörünü açar.
 5. **Boş Excel şablonu**, boş şablonu oluşturur ve açar. Doldurduktan sonra onu Excel veri dosyası olarak seçin.
 6. **Güncelle**, depoyu çeker ve kurar. Bitince pencereyi kapatıp programı yeniden açın.
 
@@ -139,7 +139,7 @@ python -m geokontrol kontrol veri.xlsx -o kontrol.html
 
 Çıkış kodu: KALDI varsa 2, aksi halde 0.
 
-Rapor kontrolü: PDF dosyasını `kontrol.bat` üzerine sürükleyip bırakın. Betik önce depoyu güncellemeyi dener, sonra raporu PDF ile aynı klasörde `kontrol.html` olarak açar.
+Rapor kontrolü: PDF dosyasını `kontrol.bat` üzerine sürükleyip bırakın. Betik önce depoyu güncellemeyi dener, sonra program penceresini o PDF ile açar ve kontrolü kendisi başlatır. Sonuçlar pencerede kalır.
 
 ## Güncelleme
 
@@ -147,7 +147,7 @@ Elle güncellemek için `guncelle.bat` dosyasına çift tıklayın. Betik depo k
 
 Penceredeki **Güncelle** düğmesi de `git pull` çalıştırır ve `python -m pip install -e . -q` kurar. İşlem bitince programı kapatıp yeniden açın.
 
-PDF'yi `kontrol.bat` üzerine bırakmak da günceller. Betik her çalışmasında, nereden açılırsa açılsın, kendi klasöründe `git pull` dener. `git` komutu yoksa `C:\Program Files\Git\cmd\git.exe` kullanılır. Yeni kayıt geldiyse yalnızca o zaman `python -m pip install -e . -q` kurar. Git yoksa veya çekme başarısız olursa kısa bir uyarı yazar ve eldeki sürümle kontrole devam eder; kontrolü durdurmaz. Ardından hesabı `python -m geokontrol` ile çalıştırır ve `kontrol.html` dosyasını açar. `guncelle.bat` elle güncelleme olarak durur.
+PDF'yi `kontrol.bat` üzerine bırakmak da günceller. Betik her çalışmasında, nereden açılırsa açılsın, kendi klasöründe `git pull` dener. `git` komutu yoksa `C:\Program Files\Git\cmd\git.exe` kullanılır. Yeni kayıt geldiyse yalnızca o zaman `python -m pip install -e . -q` kurar. Git yoksa veya çekme başarısız olursa kısa bir uyarı yazar ve eldeki sürümle kontrole devam eder; kontrolü durdurmaz. Ardından `python -m geokontrol arayuz` ile pencereyi açar. `guncelle.bat` elle güncelleme olarak durur.
 
 PDF çıkarımı tahmindir. Grafik sayfalarında sayı eksendedir; Türkçe Tesseract (`--ocr`) bu grafiklerden güvenilir sayı çıkarmaz, bu yüzden varsayılan kapalıdır. Taranmış (görüntüsü alınmış) sayfalar için Tesseract kuruluysa `--ocr` eklenebilir.
 

@@ -46,6 +46,9 @@ class KontrolCiktisi:
     sablon: Path | None = None
     kod: int = 0
     adimlar: list[str] = field(default_factory=list)
+    agac: object | None = None
+    kalemler: list = field(default_factory=list)
+    pdf_kaynak: Path | None = None
 
 
 @dataclass
@@ -444,9 +447,19 @@ def kontrol_calistir(
             "Kontrol edilecek dolu bir hesap satırı bulunamadı. Şablonu doldurun."
         )
 
+    agac = None
+    try:
+        from geokontrol.bolum import rapor_basliklari
+
+        _adim(adimlar, ilerleme, "Rapor başlıklarına göre düzenleniyor…")
+        agac, kalemler = rapor_basliklari(veri, pdf_yol, kalemler)
+    except Exception as exc:
+        _adim(adimlar, ilerleme, f"Başlık ağacı kurulamadı, modül sırası kullanılacak: {exc}")
+        agac = None
+
     try:
         _adim(adimlar, ilerleme, f"HTML rapor yazılıyor: {html}")
-        html_yaz(html, kalemler, proje)
+        html_yaz(html, kalemler, proje, agac=agac)
         _adim(adimlar, ilerleme, f"Excel rapor yazılıyor: {excel_rapor}")
         excel_yaz(excel_rapor, kalemler)
         _adim(adimlar, ilerleme, f"PDF rapor yazılıyor: {pdf_rapor}")
@@ -476,4 +489,7 @@ def kontrol_calistir(
         sablon=sablon_yol if pdf_yol is not None else None,
         kod=2 if say.get(DURUM_KALDI, 0) else 0,
         adimlar=list(adimlar),
+        agac=agac,
+        kalemler=list(kalemler),
+        pdf_kaynak=pdf_yol,
     )

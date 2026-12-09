@@ -58,6 +58,9 @@ class Kalem:
     varsayimlar: list[str]
     not_: str
     birim: str
+    baslik_id: str = ""
+    sayfa: int | None = None
+    girdi_notu: str = ""
 
 
 def tr_sayi(deger, nd: int = 3) -> str:

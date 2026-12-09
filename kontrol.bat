@@ -82,8 +82,6 @@ if not exist "%PDF%" (
   exit /b 1
 )
 
-for %%I in ("%PDF%") do set "OUT=%%~dpIkontrol.html"
-
 if not defined PY (
   echo Python bulunamadı. Microsoft Store'dan Python 3.13 kurun.
   echo python --version komutu çalışmalıdır.
@@ -92,23 +90,15 @@ if not defined PY (
   exit /b 1
 )
 
-echo Kontrol çalışıyor...
-echo Çıktı: %OUT%
+echo Pencere aciliyor. Sonuclar programin icinde gosterilir.
 echo.
 
-%PY% -m geokontrol kontrol --geoteknik "%PDF%" -o "%OUT%"
-
-if not exist "%OUT%" (
+%PY% -m geokontrol arayuz "%PDF%"
+if errorlevel 1 (
   echo.
-  echo Rapor oluşmadı. Yukarıdaki hata yazısını okuyun.
+  echo Pencere acilamadi.
   echo.
   pause
   exit /b 1
 )
-
-echo.
-echo Rapor hazır. Tarayıcıda açılıyor.
-start "" "%OUT%"
-echo.
-pause
 endlocal

@@ -179,24 +179,38 @@ def hesapla(veri: dict) -> list[Sonuc]:
 
     for blok in ic.get("bloklar") or []:
         qt = float(blok["qt_kPa"])
-        gerilmeler = [float(x) for x in blok.get("gerilmeler") or [] if x is not None]
-        if not gerilmeler:
-            continue
-        qo = max(gerilmeler)
         ad = blok.get("ad") or "Blok"
-        out.append(Sonuc(
-            "İç tutarlılık", f"qo_{ad}",
-            f"{ad}: en büyük taban gerilmesi ≤ qt",
-            qo, "kPa", "qo ≤ qt  (TBDY Denk. 16.6)",
-            "TBDY 2018 Denk. (16.6), Tablo 16.2 ile bulunan qt",
-            YONETMELIK, esas=True,
-            sinir=qt, sinir_yon="max",
-            sinir_ad=f"{ad}: qo ≤ qt = {qt:.0f} kPa",
-            not_=blok.get("degerlendirme") or "",
-        ))
+        adli = blok.get("gerilmeler_adli") or {}
+        if adli:
+            ciftler = [(str(adg), float(deger)) for adg, deger in adli.items()]
+        else:
+            ciftler = [
+                (f"gerilme {i + 1}", float(x))
+                for i, x in enumerate(blok.get("gerilmeler") or [])
+                if x is not None
+            ]
+        # kv (ton/m³) taban basıncı değildir; karşılaştırma ciftler'de yoktur.
+        if not ciftler:
+            continue
+        for adg, qo in ciftler:
+            out.append(Sonuc(
+                "İç tutarlılık", f"qo_{ad}_{adg}",
+                f"{ad}: {adg} taban gerilmesi ≤ qt",
+                qo, "kPa", "qo ≤ qt  (TBDY Denk. 16.6)",
+                "TBDY 2018 Denk. (16.6), Tablo 16.2 ile bulunan qt. "
+                "Kolonlar: qt, oturma (cm), yük birleşimleri, yatak katsayısı. "
+                "Yatak katsayısı bu karşılaştırmaya girmez.",
+                YONETMELIK, esas=True,
+                sinir=qt, sinir_yon="max",
+                sinir_ad=f"{ad}: {adg} ≤ qt = {qt:.0f} kPa",
+                not_=(
+                    f"Tablodaki {adg} = {qo:.0f} kPa, qt = {qt:.0f} kPa. "
+                    + (blok.get("degerlendirme") or "")
+                ),
+            ))
         metin = (blok.get("degerlendirme") or "").lower()
         tasiyor_sorun = "taşıma" in metin or "tasima" in metin
-        hesap_sorun = qo > qt + 1e-6
+        hesap_sorun = any(qo > qt + 1e-6 for _adg, qo in ciftler)
         if metin:
             ekle(
                 f"anlatim_{ad}",
@@ -208,7 +222,8 @@ def hesapla(veri: dict) -> list[Sonuc]:
                 KAYNAK,
             )
         if blok.get("oturma_cm") is not None:
-            s_mm = float(blok["oturma_cm"]) * 10.0
+            s_cm = float(blok["oturma_cm"])
+            s_mm = s_cm * 10.0
             out.append(Sonuc(
                 "İç tutarlılık", f"oturma_sinir_{ad}",
                 f"{ad}: oturma, 50 mm örneğine karşı",
@@ -217,6 +232,10 @@ def hesapla(veri: dict) -> list[Sonuc]:
                 "ts_en", esas=False,
                 sinir=50.0, sinir_yon="max",
                 sinir_ad=f"{ad}: oturma ≤ 50 mm",
+                not_=(
+                    f"Tablodaki oturma {s_cm:.2f} cm ({s_mm:.0f} mm). "
+                    "Birim cm'dir; 150–350 mm okuması santimetrenin 10 katıdır, kolon kayması değildir."
+                ),
             ))
 
     for i, satir in enumerate(ic.get("sivilasma_satirlari") or [], start=1):
