@@ -21,6 +21,10 @@ dependencies = [
   "pdfplumber>=0.11.4",
   "pymupdf>=1.24.11,<2",
   "fpdf2>=2.8",
+  "numpy>=1.26",
+  "matplotlib>=3.8",
+  "plotly>=5.24",
+  "pywebview>=5.1",
 ]
 
 [project.optional-dependencies]
@@ -28,9 +32,11 @@ dev = ["pytest>=7.4"]
 
 [project.scripts]
 geokontrol = "geokontrol.cli:main"
+zeminprofil3d = "zeminprofil3d.cli:main"
 
 [project.gui-scripts]
 geokontrol-arayuz = "geokontrol.gui:main"
+zeminprofil3d-arayuz = "zeminprofil3d.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

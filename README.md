@@ -159,6 +159,30 @@ python -m geokontrol ornek -o ornek
 
 Ekim 2026 tarihli örnek geoteknik raporun kontrol çıktısı `examples/gercek_geoteknik_kontrol.html` dosyasındadır. Kaynak PDF depoya konmamıştır.
 
+## ZeminProfil3D
+
+Saha araştırma verisini pencerenin içinde üç boyutlu zemin profili olarak gösterir. Sondajlar koordinatında, katman renkleriyle; SPT ve laboratuvar deneyleri derinliklerinde; YASS, jeofizik hatları ve sondajlar arasında enterpole katman yüzeyleri aynı görünürdedir. Ayrıntı için noktanın üzerine gelinir veya tıklanır. Tarayıcı kendiliğinden açılmaz.
+
+Pencere: depo klasöründe `zeminprofil3d.bat`. Masaüstü simgesi için bir kez `zeminprofil3d_kisayol.bat`. İkisi de `kontrol.bat` gibi önce `git pull` dener; yeni kayıt varsa `python -m pip install -e . -q` kurar. Git veya kurulum olmazsa uyarı yazıp eldeki sürümle açılır. `python` çalışıyorsa pencere `pythonw` ile açılır.
+
+1. **Aç** ile VeriSonuç Excel çıktısını veya doldurulmuş şablonu seçin. **Örnek veri**, sentetik bir saha yazar ve çizer.
+2. Sondaj tablosunda **Y doğu**, **X kuzey**, kot ve YASS hücrelerine çift tıklayıp düzeltin. **Koordinatları kaydet** yalnız bu alanları Excel'e yazar.
+3. **Profili Oluştur** 3B profili, planı, kesiti ve derinlik–deney matrisini sekmelere çizer. Sol tuş döndürür, tekerlek yakınlaştırır.
+4. **Kesit Al** seçilen sondaj sırasıyla 2B kesit çizer. **Matris** sekmesi hangi derinlikte hangi deneyin olduğunu gösterir.
+5. **Dışa Aktar** isteğe bağlı HTML veya PNG kaydeder. HTML'yi program açmaz; dosya internetsiz açılır, plotly.js içindedir.
+
+Boş şablon:
+
+```bat
+python -m zeminprofil3d sablon -o sablon.xlsx
+```
+
+Şablonda Y sağa (easting), X yukarı (northing) değeridir. Sistem `ITRF96_TM3`, `ED50_TM3`, `WGS84` veya `lokal` olabilir. Dilim, 3° TM merkez meridyenidir. ED50–ITRF datum kaydırması yapılmaz. Sözleşme: `docs/zeminprofil3d-veri-sozlesmesi.md`.
+
+Windows'ta pywebview kurulabilirse 3B sekme Edge WebView2 ile Plotly gösterir (üzerine gelince değer, lejant, düşey abartı). Kurulamazsa aynı sekmede yerleşik üç boyutlu görünüm kalır. Kesit ve matris her zaman pencerenin içindedir.
+
+Örnek saha `examples/zeminprofil3d/ornek_saha.xlsx` dosyasındadır: altı sondaj, dolgu–kil–kum–kireçtaşı, 1,5 m'de bir SPT, laboratuvar, iki MASW hattı ve kısa bir elektrik hattı. Gerçek sondaj değildir.
+
 ## Sonraki aşama
 
 Tebliğ, etüdü veri raporu ve geoteknik rapor olarak ayırır. Birinci sürüm yalnız geoteknik raporu okur. Veri raporu girişi (sondaj logu, ham SPT, jeofizik, presiyometre, vane, laboratuvar) ve bununla tasarım kabullerinin çapraz kontrolü sonraki sürüme bırakıldı. `geokontrol/capraz.py` ve `oku_veri_raporu` bu iş için duruyor; komut satırına bağlı değildir.
