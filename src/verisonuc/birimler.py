@@ -1,0 +1,141 @@
+"""Türkçe sayı, birim ve sondaj adı.
+
+Ondalık virgül geokontrol.parse.sayi ile okunur. Burada bilimsel yazım,
+birim dönüşümü ve OCR'nin boşlukla böldüğü ondalıklar eklenir.
+"""
+
+from __future__ import annotations
+
+import re
+
+from geokontrol.parse import norm, sayi as _sayi
+
+_BILIM = re.compile(
+    r"([+-]?\d+(?:[.,]\d+)?)\s*[x×*]\s*10\s*\^?\s*([+-]?\d+)",
+    re.IGNORECASE,
+)
+
+
+def yumusat(metin: str) -> str:
+    """Başlık karşılaştırması için küçük harf, Türkçe foldsüz, simgeler yazılı."""
+    if metin is None:
+        return ""
+    s = str(metin)
+    s = (
+        s.replace("φ", "phi")
+        .replace("ϕ", "phi")
+        .replace("γ", "gamma")
+        .replace("σ", "sigma")
+        .replace("′", "'")
+        .replace("’", "'")
+        .replace("–", "-")
+        .replace("—", "-")
+    )
+    s = norm(s)
+    s = s.replace("ı", "i")
+    s = re.sub(r"[^a-z0-9%'./+-]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def sayi(deger):
+    """float ya da None. 2,4x10^-8 ve '28,42 %' okunur."""
+    if isinstance(deger, str):
+        ham = deger.strip()
+        m = _BILIM.search(ham.replace(" ", ""))
+        if m is None:
+            m = _BILIM.search(ham)
+        if m:
+            taban = _sayi(m.group(1))
+            if taban is not None:
+                try:
+                    return taban * (10 ** int(m.group(2)))
+                except OverflowError:
+                    return None
+    return _sayi(deger)
+
+
+def parca_sayi(metin: str):
+    """'0 75' → 0,75 (OCR noktayı boşluk yapmışsa). Diğerleri sayi()."""
+    if metin is None:
+        return None
+    s = str(metin).strip()
+    m = re.fullmatch(r"(\d)\s+(\d{2})", s)
+    if m:
+        return float(f"{m.group(1)}.{m.group(2)}")
+    return sayi(s.replace(" ", ""))
+
+
+def derinlik_aralik(metin: str) -> tuple[float | None, float | None]:
+    """'3,00-3,45' veya '0 75-1,50' → (baş, bitiş). Tek sayıda bitiş None."""
+    if metin is None:
+        return None, None
+    s = str(metin).strip().replace("–", "-").replace("—", "-")
+    m = re.search(r"(.+?)\s*-\s*(.+)", s)
+    if not m:
+        return parca_sayi(s), None
+    a = parca_sayi(m.group(1))
+    b = parca_sayi(m.group(2))
+    if a is None and b is None:
+        return sayi(s), None
+    return a, b
+
+
+def norm_sondaj(metin: str | None) -> str | None:
+    if not metin:
+        return None
+    s = str(metin).strip().upper().replace("–", "-").replace("—", "-")
+    s = re.sub(r"\s+", "", s)
+    m = re.search(r"(SK|BH|CPT|SD|KUYU)-?(\d{1,3})", s)
+    if m:
+        return f"{m.group(1)}-{int(m.group(2))}"
+    if re.fullmatch(r"[A-Z]{1,4}-?\d{1,3}", s):
+        m2 = re.fullmatch(r"([A-Z]{1,4})-?(\d{1,3})", s)
+        if m2:
+            return f"{m2.group(1)}-{int(m2.group(2))}"
+    return None
+
+
+def tr_sayi(deger, nd: int = 2) -> str:
+    if deger is None:
+        return ""
+    if isinstance(deger, str):
+        return deger
+    try:
+        x = float(deger)
+    except (TypeError, ValueError):
+        return str(deger)
+    if abs(x - round(x)) < 1e-9 and nd >= 0:
+        return str(int(round(x)))
+    s = f"{x:.{nd}f}".rstrip("0").rstrip(".")
+    return s.replace(".", ",")
+
+
+def birim_donustur(alan: str, deger: float, ham: str, baslik: str) -> tuple[float, str, str]:
+    """Kanoniğe çevir. (değer, birim, not). Not boşsa çevirme yoktur."""
+    from verisonuc.katalog import BIRIM
+
+    baglam = yumusat(f"{ham} {baslik}")
+    hedef = BIRIM.get(alan, "")
+    if alan in {"qu", "c", "cu", "c_rez", "plimit", "plnet", "emodul", "sigma_p"}:
+        if "mpa" in baglam and alan == "qu":
+            return deger * 1000.0, "kPa", "MPa → kPa (×1000)"
+        if "kg/cm" in baglam or "kgf/cm" in baglam or "kg cm" in baglam:
+            return deger * 98.0665, "kPa", "kg/cm² → kPa (×98,0665)"
+        if "mpa" in baglam:
+            return deger * 1000.0, "kPa", "MPa → kPa (×1000)"
+        return deger, hedef or "kPa", ""
+    if alan in {"gamma_n", "gamma_d"}:
+        if any(k in baglam for k in ("g/cm", "gr/cm", "t/m3", "t/m 3", "mg/m3")):
+            return deger * 9.80665, "kN/m³", "g/cm³ veya t/m³ → kN/m³ (×9,81)"
+        return deger, hedef or "kN/m³", ""
+    if alan == "k":
+        if "cm/s" in baglam or "cm/sn" in baglam:
+            return deger, "cm/s", f"m/s karşılığı {tr_sayi(deger / 100.0, 4)}"
+        if "m/s" in baglam or "m/sn" in baglam:
+            return deger, "m/s", ""
+        return deger, hedef or "cm/s", ""
+    if alan == "ucs":
+        return deger, "MPa" if "kpa" not in baglam else "kPa", ""
+    if alan == "is50":
+        return deger, "MPa", ""
+    return deger, hedef, ""

@@ -1,0 +1,192 @@
+"""VeriSonuç: sayı, sınıflama, sentetik PDF, Excel/HTML, pencere içe aktarımı."""
+
+from __future__ import annotations
+
+import inspect
+
+import pytest
+
+from verisonuc.birimler import birim_donustur, derinlik_aralik, sayi
+from verisonuc.dogrula import dogrula_kayit
+from verisonuc.modeller import Deger, Kayit
+from verisonuc.sinifla import sinif_bul
+
+
+def test_sayi_virgul_ve_bilimsel():
+    assert sayi("27,91") == pytest.approx(27.91)
+    assert sayi("1.234,50") == pytest.approx(1234.50)
+    assert abs(sayi("2,4x10^-8") - 2.4e-8) < 1e-12
+    assert sayi("NP") is None
+    a, b = derinlik_aralik("0 75-1,50")
+    assert a == pytest.approx(0.75)
+    assert b == pytest.approx(1.50)
+
+
+def test_birim_kgcm2():
+    deger, birim, notu = birim_donustur("qu", 1.2, "1,20", "serbest basınç qu (kg/cm2)")
+    assert birim == "kPa"
+    assert deger == pytest.approx(1.2 * 98.0665)
+    assert "98" in notu
+
+
+def test_sinif_basliklari():
+    assert sinif_bul("SU MUHTEVASI TAYİNİ RAPOR FORMU\nSondaj No")[0] == "su"
+    assert sinif_bul("DANE BOYU DAĞILIMI RAPOR FORMU")[0] == "elek"
+    assert sinif_bul("ATTERBERG KIVAM LİMİTLERİ")[0] == "atterberg"
+    assert sinif_bul("PRESİYOMETRE DENEY SONUÇLARI")[0] == "presiyometre"
+    assert sinif_bul("APLIKASYON KROKİSİ 3517 NOLU")[0] == "kroki"
+    assert sinif_bul("İÇİNDEKİLER\n1. Giriş ........ 3\nSPT deneyleri")[0] == "icindekiler"
+
+
+def test_su_dogrulama_ve_onarim():
+    iyi = Kayit("su", "SK-1", 3, 3.45, "12", 1, {
+        "kap_g": Deger("kap_g", 70, "g", 1),
+        "kap_yas": Deger("kap_yas", 180, "g", 1),
+        "kap_kuru": Deger("kap_kuru", 156, "g", 1),
+        "w": Deger("w", 27.91, "%", 1),
+    })
+    dogrula_kayit(iyi)
+    assert not iyi.degerler["w"].supheli
+    assert "doğrulandı" in iyi.degerler["w"].neden
+
+    kotu = Kayit("su", "SK-1", 6, 6.45, "14", 1, {
+        "kap_g": Deger("kap_g", 70, "g", 1),
+        "kap_yas": Deger("kap_yas", 180, "g", 1),
+        "kap_kuru": Deger("kap_kuru", 156, "g", 1),
+        "w": Deger("w", 40, "%", 1),
+    })
+    dogrula_kayit(kotu)
+    assert kotu.degerler["w"].supheli
+
+    onar = Kayit("su", "SK-1", 3, None, None, 1, {
+        "kap_g": Deger("kap_g", 700, "g", 1, guven=60),
+        "kap_yas": Deger("kap_yas", 180, "g", 1),
+        "kap_kuru": Deger("kap_kuru", 156, "g", 1),
+        "w": Deger("w", 27.91, "%", 1),
+    })
+    dogrula_kayit(onar)
+    assert onar.degerler["kap_g"].deger == pytest.approx(70)
+    assert onar.degerler["w"].supheli  # onarım yine kontrol ister
+
+
+def _rapor(tmp_path):
+    from tests.sentetik_veri_uret import uret
+    from verisonuc.ozetle import ozetle
+    pdf = uret(tmp_path / "sentetik.pdf")
+    rapor, _uyari = ozetle(pdf, onbellek=False)
+    return rapor
+
+
+def test_sentetik_sondaj_spt_su(tmp_path):
+    rapor = _rapor(tmp_path)
+    sondaj = {k.sondaj for k in rapor.kayitlar if k.deney == "sondaj_liste"}
+    assert sondaj >= {"SK-1", "SK-2", "SK-3"}
+    sk1 = next(k for k in rapor.kayitlar if k.deney == "sondaj_liste" and k.sondaj == "SK-1")
+    assert sk1.degerler["yass"].deger == pytest.approx(4.5)
+    assert sk1.sayfa >= 1
+    y3 = next(k for k in rapor.kayitlar if k.deney == "sondaj_liste" and k.sondaj == "SK-3")
+    assert isinstance(y3.degerler["yass"].deger, str)
+
+    spt = [k for k in rapor.kayitlar if k.deney == "spt" and k.sondaj == "SK-1" and k.derinlik_m == pytest.approx(1.5)]
+    assert spt
+    assert spt[0].degerler["n"].deger == pytest.approx(7)
+    assert spt[0].degerler["n60"].deger == pytest.approx(8)
+    assert spt[0].degerler["n160"].deger == pytest.approx(12)
+    assert any(
+        k.deney == "spt" and k.degerler.get("n") and k.degerler["n"].deger == pytest.approx(120)
+        and k.degerler["n"].supheli
+        for k in rapor.kayitlar
+    )
+
+
+def test_sentetik_laboratuvar(tmp_path):
+    rapor = _rapor(tmp_path)
+    su = [k for k in rapor.kayitlar if k.deney == "su" and k.derinlik_m == pytest.approx(3)]
+    assert su
+    assert su[0].degerler["w"].deger == pytest.approx(27.91)
+    assert not su[0].degerler["w"].supheli
+    kotu = [k for k in rapor.kayitlar if k.deney == "su" and k.derinlik_m == pytest.approx(6)]
+    assert kotu and kotu[0].degerler["w"].supheli
+
+    qu = next(k for k in rapor.kayitlar if k.deney == "serbest")
+    assert qu.degerler["qu"].deger == pytest.approx(1.2 * 98.0665, rel=1e-3)
+    assert "kPa" in qu.degerler["qu"].neden or qu.degerler["qu"].birim == "kPa"
+
+    uu = [k for k in rapor.kayitlar if k.deney == "uc_eksenli" and k.degerler.get("cu")]
+    assert any(k.degerler["cu"].deger == pytest.approx(45) for k in uu)
+    kesme = next(k for k in rapor.kayitlar if k.deney == "kesme")
+    assert kesme.degerler["c"].deger == pytest.approx(10)
+    assert kesme.degerler["phi_rez"].deger == pytest.approx(14)
+
+    kons = next(k for k in rapor.kayitlar if k.deney == "konsolidasyon")
+    assert kons.degerler["cc"].deger == pytest.approx(0.32)
+    assert kons.degerler["e0"].deger == pytest.approx(0.81)
+    sisme = next(k for k in rapor.kayitlar if k.deney == "sisme")
+    assert sisme.degerler["sisme_basinc"].deger == pytest.approx(85)
+    perm = next(k for k in rapor.kayitlar if k.deney == "permeabilite")
+    assert perm.degerler["k"].deger == pytest.approx(2.4e-8, rel=1e-6)
+
+    elek_kotu = [k for k in rapor.kayitlar if k.deney == "elek" and k.sondaj == "SK-2"]
+    assert elek_kotu and elek_kotu[0].degerler["ince"].supheli
+    at = [k for k in rapor.kayitlar if k.deney == "atterberg" and k.derinlik_m == pytest.approx(6)]
+    assert at and at[0].degerler["pi"].supheli
+
+    kaya = next(k for k in rapor.kayitlar if k.deney == "kaya" and "rqd" in k.degerler)
+    assert kaya.degerler["rqd"].deger == pytest.approx(42)
+    assert kaya.degerler["ucs"].deger == pytest.approx(18.4)
+    assert any(k.deney == "jeofizik" and k.degerler.get("vs30") and k.degerler["vs30"].deger == pytest.approx(332) for k in rapor.kayitlar)
+    assert any(k.deney == "jeofizik" and k.degerler.get("vs") and k.degerler["vs"].deger == pytest.approx(190) for k in rapor.kayitlar)
+    assert any(k.deney == "kimyasal" and k.degerler.get("ph") and k.degerler["ph"].deger == pytest.approx(7.4) for k in rapor.kayitlar)
+    assert any(k.deney == "cpt" and k.degerler.get("qc") for k in rapor.kayitlar)
+    assert any(k.deney == "presiyometre" and k.degerler.get("plimit") for k in rapor.kayitlar)
+    assert rapor.taninmayan
+    assert all(t.baslik == "Tanınmayan tablo" and t.sayfa for t in rapor.taninmayan)
+    assert any("840" in n for n in rapor.notlar)
+
+
+def test_excel_html(tmp_path):
+    from verisonuc.ozetle import disa_aktar
+    rapor = _rapor(tmp_path)
+    excel, html = disa_aktar(rapor, tmp_path / "cikti")
+    from openpyxl import load_workbook
+    wb = load_workbook(excel)
+    for ad in ("Özet", "SPT", "Su muhtevası", "Kontrol Edilmeli", "Kaynak", "Aktarım", "Tanınmayan"):
+        assert ad in wb.sheetnames
+    assert "Casagrande" in html.read_text(encoding="utf-8")
+    assert "Değerlendirme" in html.read_text(encoding="utf-8")
+    assert "verisonuc" in html.name
+
+
+def test_grafik_bos_ve_dolu(tmp_path):
+    from verisonuc.grafik import casagrande_figur, spt_figur
+    from verisonuc.modeller import Rapor
+    bos = Rapor("x", 1, 1, 1, {}, [], [], [], [], "metin")
+    assert spt_figur(bos).axes
+    rapor = _rapor(tmp_path)
+    assert casagrande_figur(rapor).axes
+
+
+def test_gui_tarayici_yok():
+    import verisonuc.gui as gui
+    kaynak = inspect.getsource(gui)
+    assert gui.BASLIK == "VeriSonuç"
+    assert "webbrowser" not in kaynak
+    assert "Dışa Aktar" in kaynak
+    assert "FigureCanvasTkAgg" in kaynak
+    assert "Kontrol Edilmeli" in kaynak
+    assert callable(gui.main)
+
+
+@pytest.mark.skipif(not __import__("verisonuc.gui", fromlist=["TK_VAR"]).TK_VAR, reason="tkinter yok")
+def test_pencere_sekmeleri():
+    from verisonuc.gui import VeriSonucPencere
+    pencere = VeriSonucPencere()
+    try:
+        pencere.update_idletasks()
+        adlar = [pencere.defter.tab(t, "text") for t in pencere.defter.tabs()]
+        assert "Deneyler" in adlar
+        assert "Kontrol Edilmeli" in adlar
+        assert "Grafikler" in adlar
+        assert str(pencere.aktar_btn["state"]) == "disabled"
+    finally:
+        pencere.destroy()

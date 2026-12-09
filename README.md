@@ -183,9 +183,44 @@ Windows'ta pywebview kurulabilirse 3B sekme Edge WebView2 ile Plotly gösterir (
 
 Örnek saha `examples/zeminprofil3d/ornek_saha.xlsx` dosyasındadır: altı sondaj, dolgu–kil–kum–kireçtaşı, 1,5 m'de bir SPT, laboratuvar, iki MASW hattı ve kısa bir elektrik hattı. Gerçek sondaj değildir.
 
+## VeriSonuç
+
+Veri raporu PDF'ini okuyup deneyleri özetler. GEOKONTROL'ün hesap kontrolü değildir; raporu imzalayan mühendis sorumludur. Sonuçlar program penceresinde görünür. Tarayıcı kendiliğinden açılmaz.
+
+### Nasıl açılır
+
+`verisonuc.bat` dosyasına çift tıklayın. Betik depoyu güncellemeyi dener (`git`, yoksa `C:\Program Files\Git\cmd\git.exe`), yeni kayıt geldiyse `python -m pip install -e . -q` kurar. Git veya kurulum olmazsa uyarı yazar ve eldeki sürümle açılır. `python` çalışır; `py` yalnız `python` yoksa denenir.
+
+Masaüstü kısayolu için `verisonuc_kisayol.bat` dosyasına bir kez çift tıklayın. Kısayolun adı VeriSonuç'tur.
+
+Komut penceresinden:
+
+```bat
+python -m verisonuc
+python -m verisonuc ozet rapor.pdf -o cikti_klasoru
+```
+
+Pencerede PDF'i ve isteğe bağlı sayfa aralığını seçip **Özetle** deyin. Üstte sayfa, kayıt, şüpheli değer ve sondaj sayacı vardır. Deneyler sekmesinde sondaj ve deney ağacı, seçilen satırın derinliği, sayfa numarası ve güveni durur. Düşük güvenli satır sarıdır ve değerin başında ? vardır. Kontrol Edilmeli sekmesi yalnız bu satırları listeler. Grafikler sekmesinde SPT N–derinlik, su muhtevası / LL / PL–derinlik ve Casagrande grafiği çizilir.
+
+Excel ve HTML ancak **Dışa Aktar** ile yazılır. ZeminProfil3D bu Excel'i açar: Sondajlar, Tabakalar (üst ve alt derinlik), deney sayfaları ve Jeofizik. Aktarım sayfası düz listedir. HTML yazdırılabilir özettir; düğme onu tarayıcıda açmaz.
+
+### Ne okur
+
+Sondaj (no, derinlik, koordinat, kot, YASS), zemin tanımı, SPT (N, N60, N1,60), su muhtevası, birim hacim ağırlık, özgül ağırlık, elek ve hidrometre (çakıl, kum, ince, silt, kil), Atterberg (LL, PL, PI), USCS / TS 1500, serbest basınç, üç eksenli (UU, CU, CD), kesme kutusu, konsolidasyon, şişme, permeabilite, kaya (tek eksenli, Is(50), RQD, TCR, SCR, ayrışma), jeofizik (Vs, Vp, Vs30, MASW, ReMi, sismik, özdirenç), kimyasal (SO4, Cl, pH), CPT, presiyometre. Her değerde sayfa numarası durur. Tanınmayan tablo sayfa numarasıyla listelenir.
+
+Metin katmanı varsa okuyucu çalışmaz. Taranmış sayfada tercih Tesseract ve Türkçe dil paketidir (`tur`). Kurulum: https://github.com/UB-Mannheim/tesseract/wiki adresindeki Windows kurucusunda Turkish kutusunu işaretleyin. Kurulum yolu çoğunlukla `C:\Program Files\Tesseract-OCR\tesseract.exe`. Tesseract yoksa pip ile gelen yedek okuyucu denenir; Türkçe başlıklarda zayıftır, ? işaretleri çoğalır. Aynı PDF'nin okuması karma ile önbelleğe alınır; ikinci açılış daha hızlıdır. İsterseniz sayfa aralığı verin, işi Durdur ile kesin.
+
+Su muhtevası, kap ağırlıklarından yeniden hesaplanır (TS EN ISO 17892-1). Uymayan değer silinmez, ? ile işaretlenir. kg/cm² → kPa ve g/cm³ → kN/m³ çevrimi not edilir.
+
+### Sınırlar
+
+Taranmış, eğik veya düşük çözünürlüklü föylerde ondalık ayracı kaybolabilir. Grafik eğrisi (elek grafiği, dispersiyon renk haritası) sayısallaştırılmaz; sayfadaki yazılı özet aranır. Aplikasyon krokisi sondaj koordinatı diye alınmaz. Bu program karakteristik değer seçmez ve taşıma gücü hesabı yapmaz. Türk yönetmeliği sayı vermiyorsa madde uydurulmaz.
+
+Gerçek veri raporları bu depoya konmaz. Daha net bir tarama veya metin katmanlı bir föy gönderilirse okuma iyileştirilir.
+
 ## Sonraki aşama
 
-Tebliğ, etüdü veri raporu ve geoteknik rapor olarak ayırır. Birinci sürüm yalnız geoteknik raporu okur. Veri raporu girişi (sondaj logu, ham SPT, jeofizik, presiyometre, vane, laboratuvar) ve bununla tasarım kabullerinin çapraz kontrolü sonraki sürüme bırakıldı. `geokontrol/capraz.py` ve `oku_veri_raporu` bu iş için duruyor; komut satırına bağlı değildir.
+Tebliğ, etüdü veri raporu ve geoteknik rapor olarak ayırır. Birinci sürümün hesap kontrolü yalnız geoteknik raporu okur. Veri raporunun deney özeti ayrı programdır: VeriSonuç (`python -m verisonuc`). Geoteknik rapor ile veri raporunun çapraz kontrolü (`geokontrol/capraz.py`, `oku_veri_raporu`) hâlâ komut satırına bağlı değildir.
 
 ## Doğrulanamayan veya sınırlı hususlar
 
