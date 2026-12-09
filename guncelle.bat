@@ -23,7 +23,7 @@ git pull --ff-only origin main
 if errorlevel 1 (
   echo.
   echo Güncelleme alınamadı.
-  echo İnternet bağlantısını ve Origin oturumunu kontrol edin.
+  echo İnternet bağlantısını ve GitHub oturumunu kontrol edin.
   echo Ayrıntı yukarıdaki yazıdadır.
   echo.
   pause

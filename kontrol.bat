@@ -7,6 +7,30 @@ echo.
 echo GEOKONTROL hesap kontrolü
 echo.
 
+rem Guncelleme kontrolu durdurmaz. Yeni kayit varsa paketi kur.
+set "OLD="
+set "NEW="
+where git >nul 2>&1
+if errorlevel 1 (
+  echo Uyarı: Git bulunamadı. Mevcut sürümle devam ediliyor.
+  goto afterpull
+)
+for /f %%H in ('git rev-parse HEAD 2^>nul') do set "OLD=%%H"
+git pull --ff-only origin main
+if errorlevel 1 (
+  echo Uyarı: Güncelleme alınamadı. Mevcut sürümle devam ediliyor.
+  goto afterpull
+)
+for /f %%H in ('git rev-parse HEAD 2^>nul') do set "NEW=%%H"
+if not "%OLD%"=="%NEW%" (
+  echo Yeni sürüm kuruluyor...
+  py -3.13 -m pip install -e . -q
+  if errorlevel 1 (
+    echo Uyarı: Kurulum tamamlanamadı. Mevcut kurulumla devam ediliyor.
+  )
+)
+
+:afterpull
 set "PDF=%~1"
 if "%PDF%"=="" (
   echo Geoteknik rapor PDF dosyasını bu pencereye sürükleyip Enter'a basın

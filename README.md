@@ -35,25 +35,29 @@ Aynı tablo Excel şablonunun Kaynaklar sayfasındadır.
 
 ## Kurulum (Windows, Python 3.13)
 
-Program Python 3.10 ve üzerinde çalışır. Windows için denenen ve önerilen sürüm **Python 3.13**’tür. Bağımlılıklar (openpyxl, pdfplumber, PyMuPDF 1.x, fpdf2) bu sürümde tekerlek ile kurulur.
+Program Python 3.10 ve üzerinde çalışır. Windows kurulumu **Python 3.13** içindir (Microsoft Store sürümü `py -3.13` ile açılır). Bağımlılıklar (openpyxl, pdfplumber, PyMuPDF 1.x, fpdf2) bu sürümde tekerlek ile kurulur.
 
-1. [Python 3.13 Windows kurulum dosyasını](https://www.python.org/downloads/windows/) indirin (64-bit).
-2. Kurulumun ilk ekranında **Add python.exe to PATH** kutusunu işaretleyin. Sonra Install Now.
-3. Yeni bir Komut İstemi açın. Şunlar sürüm yazmalı:
+### 1. Git for Windows
+
+https://git-scm.com/download/win adresinden kurun. Kurulum sorularında varsayılanlar yeterlidir.
+
+Python 3.13 yüklü değilse Microsoft Store'dan Python 3.13 kurun. python.org kurulumunda ilk ekranda **Add python.exe to PATH** kutusunu işaretleyin.
+
+### 2. Depoyu alın ve kurun
+
+Komut İstemi:
 
 ```bat
-py -3.13 --version
-```
-
-4. Bu projenin klasörüne gidin (içinde `pyproject.toml` olan yer).
-5. Paketi kurun:
-
-```bat
+cd %USERPROFILE%\Documents
+git clone https://github.com/berkaydinn77-max/geokontrol.git
+cd geokontrol
 py -3.13 -m pip install -U pip
 py -3.13 -m pip install -e .
 ```
 
-İsterseniz önce sanal ortam:
+Depo özeldir. `git clone` sırasında GitHub tarayıcı giriş penceresi bir kez açılır.
+
+İsterseniz sanal ortam (zorunlu değil):
 
 ```bat
 py -3.13 -m venv .venv
@@ -62,11 +66,10 @@ py -3.13 -m pip install -U pip
 py -3.13 -m pip install -e .
 ```
 
-`py -3.13` her zaman kayıtlı Python 3.13’ü açar. Ortam açıkken `python` de aynı işi görür.
-
-Kontrol:
+`py -3.13` kayıtlı Python 3.13'ü açar. Denetim:
 
 ```bat
+py -3.13 --version
 py -3.13 -m geokontrol --surum
 ```
 
@@ -100,57 +103,13 @@ py -3.13 -m geokontrol kontrol veri.xlsx -o kontrol.html
 
 Çıkış kodu: KALDI varsa 2, aksi halde 0.
 
-PDF’yi `kontrol.bat` üzerine sürükleyip bırakın. Rapor, PDF ile aynı klasörde `kontrol.html` olarak açılır.
+Rapor kontrolü: PDF dosyasını `kontrol.bat` üzerine sürükleyip bırakın. Betik önce depoyu güncellemeyi dener, sonra raporu PDF ile aynı klasörde `kontrol.html` olarak açar.
 
 ## Güncelleme
 
-ZIP indirmek gerekmez. Git bir kez kurulur, depo bir kez klonlanır. Sonraki güncellemeler `guncelle.bat` dosyasına çift tıklamaktır.
+Elle güncellemek için `guncelle.bat` dosyasına çift tıklayın. Betik depo klasöründe `git pull` çalıştırır (bu klonda `origin` GitHub'dır), ardından `py -3.13 -m pip install -e .` kurar. Sonuç Türkçe yazılır. Pencere açık kalır; kapatmak için bir tuşa basın.
 
-### 1. Git for Windows
-
-https://git-scm.com/download/win adresinden kurun. Kurulum sorularında varsayılanlar yeterlidir.
-
-### 2. Origin komut satırı ve oturum
-
-Bu depo özeldir. `git clone` ve `git pull` için Origin oturumu gerekir.
-
-Bu ortamdaki Origin CLI (`origin` 2026.11.03) şunu yazıyor: dizüstü bilgisayarda önce `origin auth login` (tarayıcı), sonra `origin auth setup-git`. Bu komut git’i, `origin.cursor.com` için Origin CLI kimliği kullanacak şekilde ayarlar. Klon, HTTPS üzerindendir:
-
-```bat
-origin repo clone berk-ayd-n/geokontrol
-```
-
-Aynı iş, Git ile:
-
-```bat
-git clone https://origin.cursor.com/berk-ayd-n/geokontrol.git
-```
-
-`origin auth login` tarayıcıda Cursor hesabını açar. `origin auth status` oturumu gösterir. Oturum yoksa klon ve `guncelle.bat` reddedilir.
-
-Origin CLI kurulumu için bu ikilinin kendi yardımında Windows `.exe` adresi yok. Arama ile bulunan Cursor başlangıç notu kurulumu şöyle veriyor (bu sayfa buradan açılınca 404 döndü, satır satır yeniden okunamadı):
-
-```bat
-curl -fsSL https://downloads.cursor.com/origin/install.sh | sh
-```
-
-Bu komut macOS, Linux ve Windows’ta Git Bash içindir. Yerel bir Windows kurulum dosyası bu ortamda doğrulanamadı. Üçüncü taraf notlar (2026-08) Windows’ta WSL istediğini yazıyor; o notlar burada yeniden denenmedi. Git Bash’te kurulum olmazsa Ubuntu WSL içinde aynı iki komutu (`origin auth login`, `origin auth setup-git`) çalıştırın, klonu yine Windows klasöründe değil, WSL ev dizininde alın. `guncelle.bat` ise Git for Windows’un gördüğü kopyada çalışır. WSL ve Windows Git ayrı kopyalarsa çift tık o kopyayı güncellemez.
-
-Kullanıcı adı ve parola ile düz `git clone` bu ortamda denenemedi. Doğrulanan yol Origin CLI oturumudur.
-
-### 3. İlk kurulum ve sonraki güncellemeler
-
-Klonlanan klasörde bir kez:
-
-```bat
-py -3.13 -m pip install -e .
-```
-
-`py` yoksa `python -m pip install -e .`
-
-Bundan sonra her güncellemede `guncelle.bat` dosyasına çift tıklayın. Betik kendi klasöründe `git pull --ff-only origin main` çalıştırır, ardından `py -3.13 -m pip install -e .` kurar. `py` yoksa veya 3.13 bulunamazsa `python` dener. Pencere sonda açık kalır.
-
-Kontrol için PDF’yi `kontrol.bat` üzerine bırakın.
+PDF'yi `kontrol.bat` üzerine bırakmak da günceller. Betik her çalışmasında, nereden açılırsa açılsın, kendi klasöründe `git pull` dener. Yeni kayıt geldiyse yalnızca o zaman `py -3.13 -m pip install -e . -q` kurar. Çekme başarısız olursa (internet yoksa vb.) kısa bir uyarı yazar ve eldeki sürümle kontrole devam eder; kontrolü durdurmaz. Ardından hesabı çalıştırır ve `kontrol.html` dosyasını açar. `guncelle.bat` elle güncelleme olarak durur.
 
 PDF çıkarımı tahmindir. Grafik sayfalarında sayı eksendedir; Türkçe Tesseract (`--ocr`) bu grafiklerden güvenilir sayı çıkarmaz, bu yüzden varsayılan kapalıdır. Taranmış (görüntüsü alınmış) sayfalar için Tesseract kuruluysa `--ocr` eklenebilir.
 
