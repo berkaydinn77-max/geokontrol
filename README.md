@@ -100,6 +100,58 @@ py -3.13 -m geokontrol kontrol veri.xlsx -o kontrol.html
 
 Çıkış kodu: KALDI varsa 2, aksi halde 0.
 
+PDF’yi `kontrol.bat` üzerine sürükleyip bırakın. Rapor, PDF ile aynı klasörde `kontrol.html` olarak açılır.
+
+## Güncelleme
+
+ZIP indirmek gerekmez. Git bir kez kurulur, depo bir kez klonlanır. Sonraki güncellemeler `guncelle.bat` dosyasına çift tıklamaktır.
+
+### 1. Git for Windows
+
+https://git-scm.com/download/win adresinden kurun. Kurulum sorularında varsayılanlar yeterlidir.
+
+### 2. Origin komut satırı ve oturum
+
+Bu depo özeldir. `git clone` ve `git pull` için Origin oturumu gerekir.
+
+Bu ortamdaki Origin CLI (`origin` 2026.11.03) şunu yazıyor: dizüstü bilgisayarda önce `origin auth login` (tarayıcı), sonra `origin auth setup-git`. Bu komut git’i, `origin.cursor.com` için Origin CLI kimliği kullanacak şekilde ayarlar. Klon, HTTPS üzerindendir:
+
+```bat
+origin repo clone berk-ayd-n/geokontrol
+```
+
+Aynı iş, Git ile:
+
+```bat
+git clone https://origin.cursor.com/berk-ayd-n/geokontrol.git
+```
+
+`origin auth login` tarayıcıda Cursor hesabını açar. `origin auth status` oturumu gösterir. Oturum yoksa klon ve `guncelle.bat` reddedilir.
+
+Origin CLI kurulumu için bu ikilinin kendi yardımında Windows `.exe` adresi yok. Arama ile bulunan Cursor başlangıç notu kurulumu şöyle veriyor (bu sayfa buradan açılınca 404 döndü, satır satır yeniden okunamadı):
+
+```bat
+curl -fsSL https://downloads.cursor.com/origin/install.sh | sh
+```
+
+Bu komut macOS, Linux ve Windows’ta Git Bash içindir. Yerel bir Windows kurulum dosyası bu ortamda doğrulanamadı. Üçüncü taraf notlar (2026-08) Windows’ta WSL istediğini yazıyor; o notlar burada yeniden denenmedi. Git Bash’te kurulum olmazsa Ubuntu WSL içinde aynı iki komutu (`origin auth login`, `origin auth setup-git`) çalıştırın, klonu yine Windows klasöründe değil, WSL ev dizininde alın. `guncelle.bat` ise Git for Windows’un gördüğü kopyada çalışır. WSL ve Windows Git ayrı kopyalarsa çift tık o kopyayı güncellemez.
+
+Kullanıcı adı ve parola ile düz `git clone` bu ortamda denenemedi. Doğrulanan yol Origin CLI oturumudur.
+
+### 3. İlk kurulum ve sonraki güncellemeler
+
+Klonlanan klasörde bir kez:
+
+```bat
+py -3.13 -m pip install -e .
+```
+
+`py` yoksa `python -m pip install -e .`
+
+Bundan sonra her güncellemede `guncelle.bat` dosyasına çift tıklayın. Betik kendi klasöründe `git pull --ff-only origin main` çalıştırır, ardından `py -3.13 -m pip install -e .` kurar. `py` yoksa veya 3.13 bulunamazsa `python` dener. Pencere sonda açık kalır.
+
+Kontrol için PDF’yi `kontrol.bat` üzerine bırakın.
+
 PDF çıkarımı tahmindir. Grafik sayfalarında sayı eksendedir; Türkçe Tesseract (`--ocr`) bu grafiklerden güvenilir sayı çıkarmaz, bu yüzden varsayılan kapalıdır. Taranmış (görüntüsü alınmış) sayfalar için Tesseract kuruluysa `--ocr` eklenebilir.
 
 Örnek hesap dosyası (gerçek sondaj değildir):
