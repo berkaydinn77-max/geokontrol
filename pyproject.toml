@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "geokontrol"
+version = "1.0.0"
+description = "Türk geoteknik etüt raporu hesap kontrolü (TBDY 2018, tebliğ, kazı yönetmeliği, TS EN 1997-1)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "openpyxl>=3.1.5",
+  "pdfplumber>=0.11.4",
+  "pymupdf>=1.24.11,<2",
+  "fpdf2>=2.8",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+geokontrol = "geokontrol.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"geokontrol.yazi" = ["*.ttf", "*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

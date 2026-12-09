@@ -1,3 +1,154 @@
-# New repo
+# GEOKONTROL
 
-This repo was created by a Cursor cloud agent.
+Türkçe geoteknik etüt raporu hesap kontrol programı. Rapordaki girdileri ve iddia edilen sonuçları alır, hesapları yeniden yapar ve **GEÇTİ (PASS) / UYARI (WARNING) / KALDI (FAIL)** olarak ayırır. Her satırda formül, ara değer ve dayanak (madde, tablo veya Eurocode maddesi) yazar.
+
+Bu bir tasarım programı değildir. Raporu imzalayan mühendis sorumludur.
+
+## Kaynak sırası
+
+1. Türkiye Bina Deprem Yönetmeliği 2018 (RG 18.03.2018/30364 Mükerrer), özellikle Bölüm 16 ve EK 16B.
+2. Zemin ve Temel Etüdü Uygulama Esasları ve Rapor Formatına Dair Tebliğ (RG 09.03.2019/30709), EK-12.
+3. Kazı Destek Yapıları Hakkında Yönetmelik (RG 18.12.2022/32047) ve Planlı Alanlar İmar Yönetmeliği md. 5/32.
+4. Bunların sayı vermediği adımlarda **TS EN 1997-1:2004 (Eurocode 7)**. Türkiye’ye ait farklı bir ulusal ek bu sürümde doğrulanamadı; Ek A’daki önerilen katsayılar kullanılır.
+5. Terzaghi, Meyerhof, Hansen, Vesic, Burland ve Burbidge, Bowles: yalnızca karşılaştırma. Yönetmelik hükmü diye sunulmaz.
+
+| Kontrol | Esas kaynak | Boşlukta | Karşılaştırma |
+| --- | --- | --- | --- |
+| Taşıma gücü katsayıları Nc, Nq, Nγ | TBDY Denk. (16.8b) | TS EN 1997-1 Ek D (aynı Nγ) | Terzaghi, Meyerhof, Hansen, Vesic 1973 |
+| Şekil ve eğiklik | TBDY 16.8.3.2 sayı vermez | Ek D | Meyerhof / Hansen / Vesic |
+| Derinlik katsayısı | Ek D’de yok | Esas modelde 1 | Meyerhof, Hansen |
+| Tasarım direnci qo ≤ qk/γRv | TBDY Tablo 16.2, γRv=1,4 | Ek A Set R2 ile aynı sayı | TY1 ve TY3 bilgi |
+| Yatay kayma, bağ kirişi | TBDY 16.8.4 ve 16.8.5 | EN 1997-1 §6.5.3 | — |
+| Ani oturma, mv oturması, konsolidasyon | TBDY 16.8.3.4 formül vermez | EN 1997-1 §6.6.2 | — |
+| 2:1 gerilme, Burland ve Burbidge, Bowles ks, Vesic ks | Zorunlu değil | — | Literatür |
+| Boussinesq | — | EN 1997-1 §6.6.2 elastisite | — |
+| Sıvılaşma FS ≥ 1,10 | TBDY 16.6 ve EK 16B | — | Youd 2001, Idriss ve Boulanger 2014 |
+| Yerel zemin sınıfı | TBDY Tablo 16.1, Denk. (16.2) | — | — |
+| Dairesel şev | TBDY 16.13, γRk ≥ 1,10 | EN 1997-1 §11.5 | Fellenius |
+| Dayanma kh, devrilme ≥ 1,3 | TBDY 16.12 | EN 1997-1 Ek C (statik) | — |
+| Kazı kategorisi ve deplasman | KDYY Tablo 1.1, md. 2.12.7–2.12.10 | — | — |
+| Şevli kazı | KDYY şevli kazıyı kapsamaz | 2018/10 Genelge §2 (yürürlük notu, uyarı) | — |
+| Rapor bölümleri ve sondaj sayısı | Tebliğ EK-12, TBDY EK 16A | — | — |
+| Veri raporu çapraz kontrolü | Tebliğ: geoteknik rapor veri raporuna dayanır | — | Peck vd. 1974 φ korelasyonu |
+| Rapor içi tablo tutarlılığı | Raporun kendi SPT, Vs, laboratuvar özeti ve hesap tabloları | Veri raporunun yerine geçmez | — |
+
+Aynı tablo Excel şablonunun Kaynaklar sayfasındadır.
+
+## Kurulum (Windows, Python 3.13)
+
+Program Python 3.10 ve üzerinde çalışır. Windows için denenen ve önerilen sürüm **Python 3.13**’tür. Bağımlılıklar (openpyxl, pdfplumber, PyMuPDF 1.x, fpdf2) bu sürümde tekerlek ile kurulur.
+
+1. [Python 3.13 Windows kurulum dosyasını](https://www.python.org/downloads/windows/) indirin (64-bit).
+2. Kurulumun ilk ekranında **Add python.exe to PATH** kutusunu işaretleyin. Sonra Install Now.
+3. Yeni bir Komut İstemi açın. Şunlar sürüm yazmalı:
+
+```bat
+py -3.13 --version
+```
+
+4. Bu projenin klasörüne gidin (içinde `pyproject.toml` olan yer).
+5. Paketi kurun:
+
+```bat
+py -3.13 -m pip install -U pip
+py -3.13 -m pip install -e .
+```
+
+İsterseniz önce sanal ortam:
+
+```bat
+py -3.13 -m venv .venv
+.venv\Scripts\activate
+py -3.13 -m pip install -U pip
+py -3.13 -m pip install -e .
+```
+
+`py -3.13` her zaman kayıtlı Python 3.13’ü açar. Ortam açıkken `python` de aynı işi görür.
+
+Kontrol:
+
+```bat
+py -3.13 -m geokontrol --surum
+```
+
+### macOS ve Linux
+
+```bash
+python3.13 -m pip install -e .
+```
+
+## Kullanım
+
+Boş şablon:
+
+```bat
+py -3.13 -m geokontrol sablon -o sablon.xlsx
+```
+
+A sütunundaki anahtarları değiştirmeyin. C sütununu doldurun. Tablolarda 3. satırdan yazın.
+
+Yalnızca geoteknik PDF (veri raporu yoksa ham veri kontrolü uyarı ile atlanır; rapordaki SPT ve laboratuvar özet tabloları kendi içinde kontrol edilir):
+
+```bat
+py -3.13 -m geokontrol kontrol --geoteknik rapor.pdf -o kontrol.html --sablon doldurulmus.xlsx
+```
+
+Geoteknik rapor ve veri raporu birlikte:
+
+```bat
+py -3.13 -m geokontrol kontrol --geoteknik rapor.pdf --veri veri_raporu.pdf -o kontrol.html
+```
+
+Ham ölçüler (SPT N, Vs, γ, c, φ, w, LL/PL, ince dane, cu, Cc, yeraltı suyu, tabaka) veri raporundan, tasarım kabulleri ve sonuçlar geoteknik rapordan okunur. İkisi uyuşmazsa veya seçilen φ, laboratuvar ve SPT korelasyonunun desteklediğinden yüksekse satır KALDI olur.
+
+Doldurulmuş Excel:
+
+```bat
+py -3.13 -m geokontrol kontrol veri.xlsx -o kontrol.html
+```
+
+Çıkış kodu: KALDI varsa 2, aksi halde 0.
+
+PDF çıkarımı tahmindir. Grafik sayfalarında sayı eksendedir; Türkçe Tesseract (`--ocr`) bu grafiklerden güvenilir sayı çıkarmaz, bu yüzden varsayılan kapalıdır. Taranmış (görüntüsü alınmış) sayfalar için Tesseract kuruluysa `--ocr` eklenebilir.
+
+Örnek hesap dosyası (gerçek sondaj değildir):
+
+```bat
+py -3.13 -m geokontrol ornek -o ornek
+```
+
+Sentetik veri raporu örneği `examples/` altındadır ve kapağında **ORNEK / SENTETİK** yazar.
+
+## İki rapor
+
+Tebliğ, zemin ve temel etüdünü veri raporu ve geoteknik rapor olarak ayırır.
+
+- Veri raporu: sondaj logu, SPT, jeofizik, presiyometre, vane, laboratuvar.
+- Geoteknik rapor: tasarım parametresi ve hesap.
+
+Excel’de `Veri_SPT`, `Veri_Lab`, `Veri_Vs`, `Veri_YASS` sayfaları ham veridir. Diğer sayfalar geoteknik raporun kabulleri ve iddia edilen sonuçlarıdır.
+
+Veri raporu verilmezse program çalışır ve **UYARI** basar: ham veri kontrolleri atlandı. Geoteknik raporun içindeki özet tablolar (varsa) yine de birbirleriyle karşılaştırılır.
+
+## Doğrulanamayan veya sınırlı hususlar
+
+- Türkiye’nin TS EN 1997-1 ulusal eki bu pakette ayrı bir katsayı seti olarak doğrulanmadı. Ek A önerilen değerleri kullanılır. Bina türü temelde esas olan TBDY Tablo 16.2’dir (γRv = 1,4). Klasik FS = 3 ile bu katsayı aynı şey değildir.
+- TBDY 16.8.3.2 derinlik katsayısını literatüre bırakır. Ek D derinlik katsayısı içermez. Esas qo ≤ qt hesabında derinlik katsayısı 1’dir. Derinlik katsayılı Vesic/Meyerhof sonucu ayrı satırdadır.
+- KDYY Tablo 2.1 kısmi katsayılarının tamamı Resmî Gazete hücresi hücre okunarak bu sürüme yazılmadı. Kategori ve deplasman sınırları, 18.12.2022 metni ve 14.07.2026 değişiklik karşılaştırmasından alındı. Kalıcı olup Kategori 1’e girmeyen yapının Kategori 3 sayılması notu İMO karşılaştırmasına dayanır.
+- 2018/10 sayılı kazı genelgesi, kendi metninde özel yönetmelik çıkana kadar geçerli olduğunu yazar. KDYY destekli kazıyı düzenler ve şevli kazıyı kapsam dışı bırakır. Şevli kazı maddeleri uyarıdır, kendiliğinden KALDI değildir.
+- Tablo 16B.1’de 3 m’den kısa tij için CR satırı, kullanılan metin dökümünde net değildir. 0,75 alınır (Youd vd. 2001).
+- EK 16A.1.4(d) metin dökümünde DTS listesi 1a’yı yineler. 16.6.1 ile uyum için 2a de 20 m sondaj kuralına alındı.
+- Kritik kayma dairesi aranmaz. Verilen dilimler kontrol edilir.
+- Kazıkta birim çevre sürtünmesi hesaplanmaz. Karakteristik direnç girilir, Tablo 16.4 uygulanır.
+- CPT ile sıvılaşma hesaplanmaz (TBDY 16.6.8 genel kabul gören yöntem der).
+- Presiyometre ve vane ham eğrileri okunmaz. Raporda yazılmış özet sayılar kullanılır.
+- Grafik olarak yapıştırılmış şekillerden eksen değeri okunmaz.
+
+## Test
+
+```bat
+py -3.13 -m pip install -e ".[dev]"
+py -3.13 -m pytest
+```
+
+Bu depo Python 3.13.18 üzerinde kurulup test edilmiştir.

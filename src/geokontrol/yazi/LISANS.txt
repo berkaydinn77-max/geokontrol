@@ -1,0 +1,6 @@
+DejaVu Sans yazı tipleri bu paketle birlikte, PDF çıktısında Türkçe karakter
+kullanılabilsin diye dağıtılır.
+
+DejaVu fonts, Bitstream Vera Fonts tabanlıdır. Bitstream Vera lisansı ticari
+ve ticari olmayan kullanıma izin verir; DejaVu değişiklikleri kamu malıdır.
+Ayrıntı: https://dejavu-fonts.github.io/License.html
