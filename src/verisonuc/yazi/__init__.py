@@ -1,4 +1,4 @@
-"""Pakete gömülü DejaVu yazı tipleri (PDF çıktısı)."""
+"""Sentetik PDF ve raporlar için gömülü DejaVu yazı tipleri."""
 
 from pathlib import Path
 

@@ -10,8 +10,8 @@ from pathlib import Path
 from fpdf import FPDF
 
 KOK = Path(__file__).resolve().parents[1]
-FONT = KOK / "src" / "geokontrol" / "yazi" / "DejaVuSans.ttf"
-FONT_K = KOK / "src" / "geokontrol" / "yazi" / "DejaVuSans-Bold.ttf"
+FONT = KOK / "src" / "verisonuc" / "yazi" / "DejaVuSans.ttf"
+FONT_K = KOK / "src" / "verisonuc" / "yazi" / "DejaVuSans-Bold.ttf"
 
 # Su muhtevası: (180-156)/(156-70)*100 = 27.907
 SU_IYI = {

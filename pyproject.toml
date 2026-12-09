@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "geokontrol"
 version = "1.0.0"
-description = "Türk geoteknik etüt raporu hesap kontrolü (TBDY 2018, tebliğ, kazı yönetmeliği, TS EN 1997-1)"
+description = "VeriSonuç veri raporu özeti ve ZeminProfil3D saha profili"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -34,11 +34,9 @@ dependencies = [
 dev = ["pytest>=7.4"]
 
 [project.scripts]
-geokontrol = "geokontrol.cli:main"
 zeminprofil3d = "zeminprofil3d.cli:main"
 
 [project.gui-scripts]
-geokontrol-arayuz = "geokontrol.gui:main"
 zeminprofil3d-arayuz = "zeminprofil3d.gui:main"
 verisonuc = "verisonuc.__main__:main"
 
@@ -46,7 +44,7 @@ verisonuc = "verisonuc.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"geokontrol.yazi" = ["*.ttf", "*.txt"]
+"verisonuc.yazi" = ["*.ttf", "*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

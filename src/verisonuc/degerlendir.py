@@ -8,11 +8,34 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from geokontrol.tamamlik import KAYNAK_SONDAJ, min_sondaj
+import math
 
 from verisonuc.birimler import tr_sayi
 from verisonuc.katalog import DENEY_AD
 from verisonuc.modeller import Rapor
+
+KAYNAK_SONDAJ = (
+    "TBDY 2018 EK 16A.1.2 ve Tebliğ (RG 09.03.2019/30709) Kategori 2 sondaj sayısı. "
+    "İkisinden büyük olan uygulanır."
+)
+
+
+def min_sondaj(alan_m2: float, bys: int | None) -> dict:
+    """Tebliğ kategori 2 ile TBDY EK 16A sondaj sayısının büyüğü."""
+    if alan_m2 <= 300:
+        n_teblig = 3
+    else:
+        n_teblig = 3 + math.ceil((alan_m2 - 300) / 300.0)
+    n_tbdy = math.ceil(alan_m2 / 300.0) if alan_m2 > 0 else 0
+    if bys is not None and bys <= 3:
+        n_tbdy = max(n_tbdy, 3)
+    if alan_m2 > 1000:
+        n_tbdy = max(n_tbdy, 5)
+    return {
+        "n": max(n_teblig, n_tbdy),
+        "teblig": n_teblig,
+        "tbdy": n_tbdy,
+    }
 
 
 def _sayi(d):

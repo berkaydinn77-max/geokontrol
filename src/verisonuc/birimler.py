@@ -1,14 +1,56 @@
 """Türkçe sayı, birim ve sondaj adı.
 
-Ondalık virgül geokontrol.parse.sayi ile okunur. Burada bilimsel yazım,
-birim dönüşümü ve OCR'nin boşlukla böldüğü ondalıklar eklenir.
+Bilimsel yazım, birim dönüşümü ve OCR'nin boşlukla böldüğü ondalıklar burada okunur.
 """
 
 from __future__ import annotations
 
+import math
 import re
 
-from geokontrol.parse import norm, sayi as _sayi
+
+def norm(s: str) -> str:
+    s = s.lower()
+    return (
+        s.replace("ı", "i")
+        .replace("İ".lower(), "i")
+        .replace("ş", "s")
+        .replace("ğ", "g")
+        .replace("ü", "u")
+        .replace("ö", "o")
+        .replace("ç", "c")
+    )
+
+
+def _sayi(deger):
+    """Metni float yapar. Binlik nokta ve ondalık virgül desteklenir."""
+    if deger is None or deger == "":
+        return None
+    if isinstance(deger, bool):
+        return None
+    if isinstance(deger, (int, float)):
+        if isinstance(deger, float) and (math.isnan(deger) or math.isinf(deger)):
+            return None
+        return float(deger)
+    metin = str(deger).strip()
+    if not metin or metin.lower() in {"-", "—", "yok", "none", "nan"}:
+        return None
+    metin = metin.replace(" ", "").replace("\u00a0", "")
+    metin = metin.replace("%", "")
+    metin = re.sub(r"[kK][Pp][Aa]|[kK][Nn]/[mM]3|[mM][mM]|[mM]/[sS]$", "", metin)
+    if "," in metin and "." in metin:
+        if metin.rfind(",") > metin.rfind("."):
+            metin = metin.replace(".", "").replace(",", ".")
+        else:
+            metin = metin.replace(",", "")
+    elif "," in metin:
+        metin = metin.replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3}){2,}", metin):
+        metin = metin.replace(".", "")
+    try:
+        return float(metin)
+    except ValueError:
+        return None
 
 _BILIM = re.compile(
     r"([+-]?\d+(?:[.,]\d+)?)\s*[x×*]\s*10\s*\^?\s*([+-]?\d+)",

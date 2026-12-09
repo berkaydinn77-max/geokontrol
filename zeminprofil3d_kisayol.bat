@@ -8,7 +8,7 @@ set "KLASOR=%~dp0"
 
 if not exist "%HEDEF%" (
   echo zeminprofil3d.bat bulunamadı.
-  echo Bu dosya geokontrol klasöründe durmalıdır.
+  echo Bu dosya depo klasöründe durmalıdır.
   echo.
   pause
   exit /b 1
