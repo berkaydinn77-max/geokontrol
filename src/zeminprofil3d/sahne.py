@@ -91,7 +91,7 @@ def sahne_hazirla(saha: Saha, secenek: Secenek | None = None, n: int = 26) -> Sa
         if k and s.yass_m is not None:
             yass.append((k.dogu, k.kuzey, k.kot - float(s.yass_m)))
     sahne.yass = _nokta_yuzeyi(yass, "YASS", "#3D7EA6", secenek.yontem, n)
-    sahne.jeofizik = _jeofizik(saha, ofset_d, ofset_k, sahne.uyarilar)
+    sahne.jeofizik = _jeofizik(saha, ofset_d, ofset_k, sahne.uyarilar, konum)
     return sahne
 
 
@@ -196,7 +196,7 @@ def _nokta_yuzeyi(noktalar, ad, renk, yontem, n) -> Yuzey | None:
     return Yuzey(ad, renk, x, y, z)
 
 
-def _jeofizik(saha: Saha, ofset_d: float, ofset_k: float, uyarilar: list[str]) -> list[JeoCiz]:
+def _jeofizik(saha: Saha, ofset_d: float, ofset_k: float, uyarilar: list[str], konum: dict) -> list[JeoCiz]:
     cizimler = []
     for hat in saha.jeofizik:
         noktalar = []
@@ -207,7 +207,14 @@ def _jeofizik(saha: Saha, ofset_d: float, ofset_k: float, uyarilar: list[str]) -
                 continue
             kot = 0.0 if n.kot_m is None else float(n.kot_m)
             noktalar.append((xy[0] - ofset_d, xy[1] - ofset_k, kot))
-        if not noktalar:
+        if not noktalar and hat.seviyeler and konum:
+            xs = [k.dogu for k in konum.values()]
+            ys = [k.kuzey for k in konum.values()]
+            kot = sum(k.kot for k in konum.values()) / len(konum)
+            guney = min(ys) - 8.0
+            noktalar = [(min(xs), guney, kot), (max(xs), guney, kot)]
+            uyarilar.append(f"{hat.ad}: plan koordinatı yok; profil sondajların güneyine kondu.")
+        elif not noktalar:
             uyarilar.append(f"{hat.ad}: jeofizik koordinatı yok, çizilmedi.")
             continue
         dilimler = [

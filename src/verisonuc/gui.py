@@ -108,6 +108,10 @@ if TK_VAR:
             alt.pack(fill="x")
             self.aktar_btn = ttk.Button(alt, text="Dışa Aktar", command=self._aktar, state="disabled")
             self.aktar_btn.pack(side="left")
+            self.profil_btn = ttk.Button(
+                alt, text="ZeminProfil3D'de Göster", command=self._profilde_goster, state="disabled",
+            )
+            self.profil_btn.pack(side="left", padx=6)
             self.klasor_btn = ttk.Button(alt, text="Klasörü Aç", command=self._klasoru_ac, state="disabled")
             self.klasor_btn.pack(side="left", padx=6)
             ttk.Label(alt, text=f"Sürüm {__version__}").pack(side="right")
@@ -290,6 +294,7 @@ if TK_VAR:
             self.ozet_btn.configure(state="normal")
             self.dur_btn.configure(state="disabled")
             self.aktar_btn.configure(state="normal")
+            self.profil_btn.configure(state="normal")
             self.sayac_var.set(
                 f"Sayfa: {len(rapor.sayfalar)}    Kayıt: {len(rapor.kayitlar)}    "
                 f"Şüpheli: {len(rapor.supheli_degerler())}    Sondaj: {len(rapor.sondajlar())}"
@@ -401,6 +406,21 @@ if TK_VAR:
                 f"HTML:\n{html}\n\n"
                 "Aktarım sayfasındaki sütunlar: Deney, Sondaj, Derinlik_m, Parametre, Deger, Birim, Sayfa.",
             )
+
+        def _profilde_goster(self):
+            if self.rapor is None:
+                messagebox.showinfo(BASLIK, "Önce Özetle düğmesine basın.")
+                return
+            import tempfile
+            from verisonuc.excel_yaz import excel_yaz
+            klasor = Path(tempfile.mkdtemp(prefix="verisonuc_zp_"))
+            try:
+                excel = excel_yaz(klasor / "verisonuc_ozet.xlsx", self.rapor)
+            except Exception as e:
+                messagebox.showerror(BASLIK, f"Excel yazılamadı:\n{e}")
+                return
+            self._log(f"ZeminProfil3D: {excel}")
+            subprocess.Popen([sys.executable, "-m", "zeminprofil3d", str(excel)])
 
         def _klasoru_ac(self):
             if self.cikti and self.cikti.is_dir():

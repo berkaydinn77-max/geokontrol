@@ -8,7 +8,7 @@ import zipfile
 from openpyxl.utils.exceptions import InvalidFileException
 
 from zeminprofil3d.schema import Saha, VeriHatasi, dogrula
-from zeminprofil3d.verisonuc import koordinatlari_kaydet, sablon_mu, workbook_oku
+from zeminprofil3d.verisonuc import koordinatlari_kaydet, sablon_mu, verisonuc_mu, verisonuc_oku, workbook_oku
 
 
 def saha_oku(yol: str | Path) -> Saha:
@@ -24,13 +24,21 @@ def saha_oku(yol: str | Path) -> Saha:
     except (InvalidFileException, zipfile.BadZipFile, OSError) as exc:
         raise VeriHatasi("Bu dosya Excel olarak açılamadı. .xlsx dosyası seçin.") from exc
     try:
-        saha = workbook_oku(wb)
+        if verisonuc_mu(wb):
+            saha = verisonuc_oku(wb)
+        else:
+            saha = workbook_oku(wb)
     except VeriHatasi:
         raise
     except Exception as exc:
         raise VeriHatasi(f"Dosya okunurken hata oluştu.\n\n{exc}") from exc
     saha.kaynak = str(yol)
-    saha.kaynak_turu = "sablon" if sablon_mu(wb) else "verisonuc"
+    if verisonuc_mu(wb):
+        saha.kaynak_turu = "verisonuc"
+    elif sablon_mu(wb):
+        saha.kaynak_turu = "sablon"
+    else:
+        saha.kaynak_turu = "verisonuc"
     saha.uyarilar.extend(dogrula(saha))
     return saha
 

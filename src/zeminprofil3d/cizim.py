@@ -314,8 +314,18 @@ def _kuyular(ax, sahne: Sahne, bilgi: list[Bilgi]) -> list[Patch]:
         if k is None:
             continue
         katman = _katmanlar(sahne, s.no)
-        if not katman and k.derinlik > 0:
+        if k.derinlik > 0 and not katman:
             _silindir(ax, k.dogu, k.kuzey, k.kot, k.kot - k.derinlik, sahne.yaricap, "#C8C8C8")
+            gorulen.setdefault("Katmansız", "#C8C8C8")
+        imlec = 0.0
+        for t in katman:
+            if t.ust_m > imlec + 0.05:
+                _silindir(ax, k.dogu, k.kuzey, k.kot - imlec, k.kot - t.ust_m, sahne.yaricap, "#C8C8C8")
+                gorulen.setdefault("Katmansız", "#C8C8C8")
+            imlec = max(imlec, t.alt_m)
+        if katman and k.derinlik > imlec + 0.05:
+            _silindir(ax, k.dogu, k.kuzey, k.kot - imlec, k.kot - k.derinlik, sahne.yaricap, "#C8C8C8")
+            gorulen.setdefault("Katmansız", "#C8C8C8")
         for t in katman:
             ust = min(k.kot - t.ust_m, k.kot)
             alt = k.kot - t.alt_m
@@ -347,7 +357,7 @@ def _deneyler(ax, sahne: Sahne, secenek: Secenek, bilgi: list[Bilgi]) -> list[st
         der = d.orta_derinlik()
         if k is None or der is None:
             continue
-        grup.setdefault(d.tur, []).append((k.dogu, k.kuzey, k.kot - der, deney_metni(d)))
+        grup.setdefault(d.tur, []).append((k.dogu, k.kuzey, k.kot - der, deney_metni(d), d.supheli))
     for tur, noktalar in grup.items():
         ax.scatter(
             [p[0] for p in noktalar],
@@ -357,10 +367,10 @@ def _deneyler(ax, sahne: Sahne, secenek: Secenek, bilgi: list[Bilgi]) -> list[st
             marker=deney_sembol(tur),
             s=42,
             depthshade=False,
-            edgecolors="white",
-            linewidths=0.4,
+            edgecolors=["#A32020" if p[4] else "white" for p in noktalar],
+            linewidths=[1.3 if p[4] else 0.4 for p in noktalar],
         )
-        for x, y, z, metin in noktalar:
+        for x, y, z, metin, _sup in noktalar:
             bilgi.append(Bilgi(x, y, z, metin))
     return list(grup)
 
@@ -403,7 +413,7 @@ def _jeofizik(ax, fig, sahne: Sahne, bilgi: list[Bilgi]) -> None:
             q1 = (p1[0] + ox, p1[1] + oy, p1[2])
             q2 = (p2[0] + ox, p2[1] + oy, p2[2])
             for dil in dilimler:
-                deger = dil.vs if dil.vs is not None else dil.ozdirenc
+                deger = dil.vs if dil.vs is not None else dil.vp if dil.vp is not None else dil.ozdirenc
                 if deger is None:
                     continue
                 quad = [

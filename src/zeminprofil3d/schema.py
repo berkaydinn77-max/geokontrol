@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 
 SOZLESME = "1"
+ATANMAMIS = "Atanmamış"
 
 YONTEMLER = ("dogrusal", "idw", "kriging")
 ESLEMELER = ("birim", "sinif", "sira")
@@ -62,6 +63,9 @@ class Deney:
     parametreler: dict[str, object] = field(default_factory=dict)
     sayfa: str = ""
     numune: str = ""
+    supheli: bool = False
+    supheli_alanlar: list[str] = field(default_factory=list)
+    notlar: list[str] = field(default_factory=list)
 
     def orta_derinlik(self) -> float | None:
         if self.derinlik_m is not None:
@@ -117,6 +121,7 @@ class Saha:
     koordinat_sistemi: str = ""
     dilim: float | None = None
     not_: str = ""
+    eksen: str = ""  # "" Y doğu; "y_kuzey" VeriSonuç Y sütunu kuzeydir
     sondajlar: list[Sondaj] = field(default_factory=list)
     tabakalar: list[Tabaka] = field(default_factory=list)
     deneyler: list[Deney] = field(default_factory=list)
@@ -268,7 +273,10 @@ def katman_rengi(tabaka: Tabaka) -> str:
 def deney_metni(deney: Deney) -> str:
     from zeminprofil3d.metin import tr_sayi
 
-    satir = [deney_adi(deney.tur), f"Sondaj: {deney.sondaj}"]
+    baslik = deney_adi(deney.tur)
+    if deney.supheli:
+        baslik = "? " + baslik
+    satir = [baslik, f"Sondaj: {deney.sondaj}"]
     if deney.numune:
         satir.append(f"Numune: {deney.numune}")
     if deney.ust_m is not None and deney.alt_m is not None:
@@ -278,10 +286,13 @@ def deney_metni(deney: Deney) -> str:
     for anahtar, deger in deney.parametreler.items():
         if str(anahtar).startswith("_") or deger in (None, ""):
             continue
+        isaret = "?" if anahtar in deney.supheli_alanlar else ""
         if isinstance(deger, float):
-            satir.append(f"{anahtar}: {tr_sayi(deger, 3)}")
+            satir.append(f"{isaret}{anahtar}: {tr_sayi(deger, 3)}".strip())
         else:
-            satir.append(f"{anahtar}: {deger}")
+            satir.append(f"{isaret}{anahtar}: {deger}".strip())
+    for not_ in deney.notlar:
+        satir.append(f"Not: {not_}")
     if deney.sayfa:
         satir.append(f"Sayfa: {deney.sayfa}")
     return "\n".join(satir)

@@ -110,6 +110,7 @@ class Arayuz:
         self.dosya = tk.StringVar()
         ttk.Entry(ust, textvariable=self.dosya).pack(side="left", fill="x", expand=True, padx=8)
         ttk.Button(ust, text="Aç", command=self._ac).pack(side="left")
+        ttk.Button(ust, text="VeriSonuç'tan Aç", command=self._verisonuctan).pack(side="left", padx=(6, 0))
         ttk.Button(ust, text="Örnek veri", command=self._ornek).pack(side="left", padx=(6, 0))
         ttk.Button(ust, text="Boş şablon", command=self._sablon).pack(side="left", padx=(6, 0))
 
@@ -119,11 +120,17 @@ class Arayuz:
         sag = ttk.Frame(govde, padding=4)
         govde.add(sol, weight=0)
         govde.add(sag, weight=1)
+        dugme = ttk.Frame(sol)
+        dugme.pack(side="bottom", fill="x", pady=(6, 0))
+        ttk.Button(dugme, text="Profili Oluştur", command=self._hesapla).pack(side="left")
+        ttk.Button(dugme, text="Kesit Al", command=self._kesit_penceresi).pack(side="left", padx=6)
+        ttk.Button(dugme, text="Matris", command=self._matris).pack(side="left")
+        ttk.Button(dugme, text="Dışa Aktar", command=self._disa_aktar).pack(side="left", padx=6)
 
         ttk.Label(sol, text="Sondajlar  ·  hücreye çift tıklayın").pack(anchor="w")
         tablo_cer = ttk.Frame(sol)
-        tablo_cer.pack(fill="both", expand=True, pady=(4, 6))
-        self.agac = ttk.Treeview(tablo_cer, columns=[s[0] for s in _SUTUN], show="headings", height=8)
+        tablo_cer.pack(fill="x", pady=(4, 6))
+        self.agac = ttk.Treeview(tablo_cer, columns=[s[0] for s in _SUTUN], show="headings", height=5)
         for anahtar, baslik, gen, _duzen in _SUTUN:
             self.agac.heading(anahtar, text=baslik)
             self.agac.column(anahtar, width=gen, anchor="center", stretch=False)
@@ -172,13 +179,13 @@ class Arayuz:
         ttk.Label(sol, text="Deneyler").pack(anchor="w", pady=(8, 0))
         self.deney_cer = ttk.Frame(sol)
         self.deney_cer.pack(fill="x")
-
-        dugme = ttk.Frame(sol)
-        dugme.pack(fill="x", pady=(10, 0))
-        ttk.Button(dugme, text="Profili Oluştur", command=self._hesapla).pack(side="left")
-        ttk.Button(dugme, text="Kesit Al", command=self._kesit_penceresi).pack(side="left", padx=6)
-        ttk.Button(dugme, text="Matris", command=self._matris).pack(side="left")
-        ttk.Button(dugme, text="Dışa Aktar", command=self._disa_aktar).pack(side="left", padx=6)
+        self.ata_cer = ttk.LabelFrame(sol, text="Atanmamış deneyler")
+        self.ata_cer.pack(fill="x", pady=(6, 0))
+        ttk.Label(sol, text="Şüpheli (?)").pack(anchor="w", pady=(6, 0))
+        self.suphe = tk.Text(sol, height=2, wrap="word", font=(self.aile, 9))
+        self.suphe.pack(fill="x")
+        self.suphe.insert("1.0", "Şüpheli değer yok.")
+        self.suphe.configure(state="disabled")
 
         self.defter = ttk.Notebook(sag)
         self.defter.pack(fill="both", expand=True)
@@ -253,6 +260,14 @@ class Arayuz:
             esleme=esleme,
         )
 
+    def _verisonuctan(self) -> None:
+        yol = self.filedialog.askopenfilename(
+            title="VeriSonuç Excel",
+            filetypes=[("Excel", "*.xlsx"), ("Tüm dosyalar", "*.*")],
+        )
+        if yol:
+            self._yukle(Path(yol))
+
     def _ac(self) -> None:
         yol = self.filedialog.askopenfilename(
             title="VeriSonuç veya şablon",
@@ -317,6 +332,16 @@ class Arayuz:
         self._log(f"Açıldı: {yol.name}  ·  {len(saha.sondajlar)} sondaj, {len(saha.deneyler)} deney")
         for uyari in saha.uyarilar:
             self._log(uyari)
+        self._suphe_doldur()
+        self._ata_doldur()
+        lokal = [s.no for s in saha.sondajlar if (s.koordinat_sistemi or "") == "lokal"]
+        if lokal:
+            self.messagebox.showwarning(
+                "ZeminProfil3D",
+                "Koordinatı olmayan kuyular yerel bir noktaya kondu.\n"
+                "Tabloda Y (doğu), X (kuzey) ve kotu yazıp Profili Oluştur'a basın.\n\n"
+                + "\n".join(lokal),
+            )
         self._hesapla()
 
     def _tablo_doldur(self) -> None:
@@ -386,6 +411,59 @@ class Arayuz:
             s.yass_m = sayi(self.agac.set(iid, "yass"))
             s.koordinat_sistemi = self.agac.set(iid, "sistem").strip()
             s.dilim = sayi(self.agac.set(iid, "dilim"))
+
+    def _suphe_doldur(self) -> None:
+        satirlar = []
+        for d in self._saha.deneyler:
+            if not d.supheli:
+                continue
+            from zeminprofil3d.metin import tr_sayi
+            der = tr_sayi(d.orta_derinlik()) if d.orta_derinlik() is not None else "—"
+            neden = d.notlar[0] if d.notlar else ", ".join(d.supheli_alanlar)
+            satirlar.append(f"? {d.sondaj} · {deney_adi(d.tur)} · {der} m · {neden}")
+        self._yazi(self.suphe, "\n".join(satirlar) if satirlar else "Şüpheli değer yok.")
+
+    def _ata_doldur(self) -> None:
+        from zeminprofil3d.schema import ATANMAMIS
+
+        for cocuk in self.ata_cer.winfo_children():
+            cocuk.destroy()
+        aday = [(i, d) for i, d in enumerate(self._saha.deneyler) if d.sondaj == ATANMAMIS]
+        if not aday:
+            self.ttk.Label(self.ata_cer, text="Sondajı boş deney yok.").pack(anchor="w", padx=4, pady=2)
+            return
+        self._ata_indeks = [i for i, _d in aday]
+        liste = self.tk.Listbox(self.ata_cer, height=min(4, len(aday)), exportselection=False)
+        for _i, d in aday:
+            der = d.orta_derinlik()
+            liste.insert("end", f"{deney_adi(d.tur)} · {der if der is not None else '—'} m")
+        liste.pack(fill="x", padx=4, pady=2)
+        alt = self.ttk.Frame(self.ata_cer)
+        alt.pack(fill="x", padx=4, pady=(0, 4))
+        hedefler = [s.no for s in self._saha.sondajlar if s.no != ATANMAMIS]
+        hedef = self.tk.StringVar(value=hedefler[0] if hedefler else "")
+        self.ttk.Combobox(alt, textvariable=hedef, values=hedefler, width=12).pack(side="left")
+
+        def ata():
+            from zeminprofil3d.schema import Sondaj, VeriHatasi
+            sec = liste.curselection()
+            if not sec:
+                self.messagebox.showinfo("ZeminProfil3D", "Atanacak deneyi listeden seçin.")
+                return
+            ad = hedef.get().strip()
+            if not ad or ad == ATANMAMIS:
+                self._hata(VeriHatasi("Deneyin gideceği sondajı yazın."))
+                return
+            if not any(s.no == ad for s in self._saha.sondajlar):
+                self._saha.sondajlar.append(Sondaj(no=ad))
+            for sira in sec:
+                self._saha.deneyler[self._ata_indeks[sira]].sondaj = ad
+            self._tablo_doldur()
+            self._deney_kutulari()
+            self._ata_doldur()
+            self._hesapla()
+
+        self.ttk.Button(alt, text="Sondaja ata", command=ata).pack(side="left", padx=6)
 
     def _deney_kutulari(self) -> None:
         for cocuk in self.deney_cer.winfo_children():

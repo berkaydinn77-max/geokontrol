@@ -166,10 +166,13 @@ Saha araştırma verisini pencerenin içinde üç boyutlu zemin profili olarak g
 Pencere: depo klasöründe `zeminprofil3d.bat`. Masaüstü simgesi için bir kez `zeminprofil3d_kisayol.bat`. İkisi de `kontrol.bat` gibi önce `git pull` dener; yeni kayıt varsa `python -m pip install -e . -q` kurar. Git veya kurulum olmazsa uyarı yazıp eldeki sürümle açılır. `python` çalışıyorsa pencere `pythonw` ile açılır.
 
 1. **Aç** ile VeriSonuç Excel çıktısını veya doldurulmuş şablonu seçin. **Örnek veri**, sentetik bir saha yazar ve çizer.
-2. Sondaj tablosunda **Y doğu**, **X kuzey**, kot ve YASS hücrelerine çift tıklayıp düzeltin. **Koordinatları kaydet** yalnız bu alanları Excel'e yazar.
-3. **Profili Oluştur** 3B profili, planı, kesiti ve derinlik–deney matrisini sekmelere çizer. Sol tuş döndürür, tekerlek yakınlaştırır.
-4. **Kesit Al** seçilen sondaj sırasıyla 2B kesit çizer. **Matris** sekmesi hangi derinlikte hangi deneyin olduğunu gösterir.
-5. **Dışa Aktar** isteğe bağlı HTML veya PNG kaydeder. HTML'yi program açmaz; dosya internetsiz açılır, plotly.js içindedir.
+2. **VeriSonuç'tan Aç**, VeriSonuç Excel çıktısını getirir. Şüpheli hücreler `?` ile işaretlenir ve listelenir. Sondaj adı boş satırlar **Atanmamış** grubuna düşer; listeden bir kuyuya atanır. Koordinatı olmayan kuyu yerel bir noktaya konur; tabloda Y (doğu), X (kuzey) ve kot yazılır. Katmanı olmayan kuyu gri kolon olarak çizilir.
+3. Sondaj tablosunda **Y doğu**, **X kuzey**, kot ve YASS hücrelerine çift tıklayıp düzeltin. **Koordinatları kaydet** yalnız bu alanları Excel'e yazar.
+4. **Profili Oluştur** 3B profili, planı, kesiti ve derinlik–deney matrisini sekmelere çizer. Sol tuş döndürür, tekerlek yakınlaştırır.
+5. **Kesit Al** seçilen sondaj sırasıyla 2B kesit çizer. **Matris** sekmesi hangi derinlikte hangi deneyin olduğunu gösterir.
+6. **Dışa Aktar** isteğe bağlı HTML veya PNG kaydeder. HTML'yi program açmaz; dosya internetsiz açılır, plotly.js içindedir.
+
+VeriSonuç penceresindeki **ZeminProfil3D'de Göster**, özeti geçici bir Excel'e yazar ve bu pencereyi o dosyayla açar.
 
 Boş şablon:
 
@@ -202,7 +205,7 @@ python -m verisonuc ozet rapor.pdf -o cikti_klasoru
 
 Pencerede PDF'i ve isteğe bağlı sayfa aralığını seçip **Özetle** deyin. Üstte sayfa, kayıt, şüpheli değer ve sondaj sayacı vardır. Deneyler sekmesinde sondaj ve deney ağacı, seçilen satırın derinliği, sayfa numarası ve güveni durur. Düşük güvenli satır sarıdır ve değerin başında ? vardır. Kontrol Edilmeli sekmesi yalnız bu satırları listeler. Grafikler sekmesinde SPT N–derinlik, su muhtevası / LL / PL–derinlik ve Casagrande grafiği çizilir.
 
-Excel ve HTML ancak **Dışa Aktar** ile yazılır. ZeminProfil3D bu Excel'i açar: Sondajlar, Tabakalar (üst ve alt derinlik), deney sayfaları ve Jeofizik. Aktarım sayfası düz listedir. HTML yazdırılabilir özettir; düğme onu tarayıcıda açmaz.
+Excel ve HTML ancak **Dışa Aktar** ile yazılır. **ZeminProfil3D'de Göster**, aynı Excel'i geçici dosyaya yazıp profil penceresini açar. ZeminProfil3D bu Excel'i açar: Sondajlar, Tabakalar (üst ve alt derinlik), deney sayfaları ve Jeofizik. Aktarım sayfası düz listedir. HTML yazdırılabilir özettir; düğme onu tarayıcıda açmaz.
 
 ### Ne okur
 
