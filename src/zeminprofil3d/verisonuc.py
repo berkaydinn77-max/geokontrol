@@ -748,48 +748,72 @@ def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
         return
     s = _sondaj_al(havuz, no)
     y_ham = x_ham = kot = None
+    y_bayrak = x_bayrak = kot_bayrak = None
+    from zeminprofil3d.olcu import lejant_metni
+
+    satir_metni = " ".join(str(oge[1]) for oge in alan["_param"] if oge[1] not in (None, ""))
+    lejant = lejant_metni(satir_metni)
     for oge in alan["_param"]:
         ad, deger, _b, supheli, not_, guven = _parca(oge)
         k = katla(ad)
-        alan_adi = _SONDAJ_ALAN.get(k, "")
-        if supheli and alan_adi:
-            metin = not_ or f"{alan_adi} şüpheli."
-            isaretle(s, alan_adi, metin, guven)
         if k in {"ym", "y", "koordinaty"}:
-            y_ham = deger
+            if y_ham is None:
+                y_ham = deger
+                if supheli:
+                    y_bayrak = (not_ or "Y şüpheli.", guven)
         elif k in {"xm", "x", "koordinatx"}:
-            x_ham = deger
+            if x_ham is None:
+                x_ham = deger
+                if supheli:
+                    x_bayrak = (not_ or "X şüpheli.", guven)
         elif k in {"kotm", "kot"}:
-            kot = sayi(deger)
+            if kot is None:
+                kot = sayi(deger)
+                if supheli:
+                    kot_bayrak = (not_ or "Kot şüpheli.", guven)
         elif k in {"yassm", "yass"}:
             sayisal = sayi(deger)
             if sayisal is None and deger not in (None, ""):
                 s.not_ = (s.not_ + " " if s.not_ else "") + f"YASS: {deger}"
-            elif s.yass_m is None:
+            elif sayisal is not None and s.yass_m is None:
                 s.yass_m = sayisal
-            if not_ and sayisal is None and not_:
+                if supheli:
+                    isaretle(s, "YASS", not_ or "YASS şüpheli.", guven)
+            if not_ and sayisal is None:
                 s.not_ = (s.not_ + " " if s.not_ else "") + str(not_)
         elif k in {"derinlikm", "derinlik"}:
             der_param = sayi(deger)
-            if der_param is not None:
+            if der_param is None:
+                pass
+            elif lejant:
+                isaretle(s, "Derinlik", f"Derinlik {der_param:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+            else:
                 s.derinlik_adaylari.append(float(der_param))
         elif k in {"koordinatsistemi", "sistem", "datum"} and deger not in (None, "") and not s.koordinat_sistemi:
             s.koordinat_sistemi = str(deger).strip()
     dogu, kuzey, eksen = _yx_ayir(y_ham, x_ham)
-    if s.y_dogu is None:
+    if s.y_dogu is None and dogu is not None:
         s.y_dogu = dogu
-    if s.x_kuzey is None:
+        if y_bayrak:
+            isaretle(s, "Y", y_bayrak[0], y_bayrak[1])
+    if s.x_kuzey is None and kuzey is not None:
         s.x_kuzey = kuzey
+        if x_bayrak:
+            isaretle(s, "X", x_bayrak[0], x_bayrak[1])
     if eksen and not saha.eksen:
         saha.eksen = eksen
         saha.uyarilar.append(
             "VeriSonuç Y sütunu kuzey, X sütunu doğu mertebesinde. "
             "Pencerede Y doğu, X kuzey olarak gösterilir."
         )
-    if s.kot_m is None:
+    if s.kot_m is None and kot is not None:
         s.kot_m = kot
+        if kot_bayrak:
+            isaretle(s, "Kot", kot_bayrak[0], kot_bayrak[1])
     der = sayi(alan.get("derinlikm"))
-    if der is not None:
+    if der is not None and lejant:
+        isaretle(s, "Derinlik", f"Derinlik {der:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+    elif der is not None:
         s.derinlik_adaylari.append(float(der))
     if not s.koordinat_sistemi and dogu is not None:
         s.koordinat_sistemi = "ITRF96_TM3" if abs(dogu) > 10000 or abs(kuzey or 0) > 10000 else "lokal"

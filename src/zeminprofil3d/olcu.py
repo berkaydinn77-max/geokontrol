@@ -6,19 +6,56 @@ ekseni belirlemez. Atanmamış satırlar sahne ölçeğine girmez.
 
 from __future__ import annotations
 
-from zeminprofil3d.metin import tr_sayi
+import re
+
+from zeminprofil3d.metin import katla, tr_sayi
 from zeminprofil3d.schema import ATANMAMIS, MAKS_DERINLIK_M, YEREL_ETIKET, deney_adi
+
+# Ayrışma lejantının klasik sınırları. Log kotu değiller.
+_AYRISMA_OLCEGI = {25.0, 35.0, 50.0, 75.0, 90.0, 100.0}
 
 
 def isaretle(kayit, alan: str, not_: str = "", guven: float | None = None) -> None:
-    """Sondaj veya jeofizik seviyesine '?' ve güven yazar. Aynı notu yinelemez."""
+    """Sondaj veya jeofizik seviyesine '?' ve güven yazar. Aynı notu yinelemez.
+
+    Güven, alana ilk yazılan değerindir. Sonraki satır ekrandaki sayının
+    güvenini değiştirmez.
+    """
     kayit.supheli = True
     if alan and alan not in kayit.supheli_alanlar:
         kayit.supheli_alanlar.append(alan)
     if not_ and not_ not in kayit.notlar:
         kayit.notlar.append(not_)
-    if guven is not None and alan:
+    if guven is not None and alan and alan not in kayit.guven:
         kayit.guven[alan] = float(guven)
+
+
+def not_bu_alan(not_: str, alan: str) -> bool:
+    """'Y' notu 'YASS' metninin içine düşmez."""
+    if not not_ or not alan:
+        return False
+    return re.search(rf"(?<![0-9A-Za-z]){re.escape(alan)}(?![0-9A-Za-z])", not_, re.IGNORECASE) is not None
+
+
+def lejant_metni(metin: str) -> bool:
+    """Ayrışma lejantı ve benzeri açıklama kuyu boyu değildir."""
+    if not metin:
+        return False
+    k = katla(metin)
+    ayris = "ayris" in k or "bozunma" in k
+    if ayris and ("lejant" in k or "tamamen" in k or "%" in metin):
+        return True
+    return False
+
+
+def ocr_koordinatini_birak(sondaj) -> None:
+    """Yerel ızgaranın ürettiği Y/X, okuyucunun güvenini taşımaz."""
+    for alan in ("Y", "X"):
+        sondaj.guven.pop(alan, None)
+        if alan in sondaj.supheli_alanlar:
+            sondaj.supheli_alanlar.remove(alan)
+        sondaj.notlar = [n for n in sondaj.notlar if not not_bu_alan(n, alan)]
+    sondaj.supheli = bool(sondaj.supheli_alanlar)
 
 
 def maks_derinlik(saha) -> float:
@@ -55,7 +92,12 @@ def aralik_sorunu(ust: float | None, alt: float | None, log: float | None, maks:
 
 
 def _log_sec(adaylar: list[float], maks: float) -> tuple[float | None, list[str]]:
-    """Adayların içinden log boyunu seçer. Sıçrayan büyük değeri bırakır."""
+    """Log başlığı ya da son log kotu. Ayrışma lejantı kuyu boyu olmaz.
+
+    Adaylar küçükten büyüğe zincirlenmez. 0, 3, 5, 10, 20 m'nin ardından
+    gelen 25, 35, 50, 75, 90 lejantı logu 90 m yapmaz. Lejanttan başka
+    güvenilir kot yoksa derinlik boş kalır.
+    """
     nedenler = []
     makul = []
     for ham in adaylar:
@@ -70,9 +112,34 @@ def _log_sec(adaylar: list[float], maks: float) -> tuple[float | None, list[str]
         makul.append(round(deger, 2))
     if not makul:
         return None, nedenler
-    sirali = sorted(set(makul))
-    sec = sirali[0]
-    for deger in sirali[1:]:
+    pozitif = sorted({d for d in makul if d > 0})
+    if not pozitif:
+        return None, nedenler
+    loglar = [d for d in pozitif if d not in _AYRISMA_OLCEGI]
+    lejant = [d for d in pozitif if d in _AYRISMA_OLCEGI]
+    if loglar and len(lejant) >= 3 and all(d > max(loglar) for d in lejant):
+        for deger in lejant:
+            nedenler.append(f"Derinlik {deger:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+        return max(loglar), nedenler
+    if not loglar and lejant:
+        for deger in lejant:
+            nedenler.append(f"Derinlik {deger:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+        return None, nedenler
+    # Tek lejant sayısı logun çok ötesindeyse (21 m yanında 90) boya yazılmaz.
+    # Logun hemen sonundaki 50 m ise son log kotu olarak kalır.
+    havuz = list(loglar)
+    if loglar:
+        tavan = max(loglar)
+        for deger in lejant:
+            if uzak_mi(deger, tavan, maks):
+                nedenler.append(f"Derinlik {deger:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+            else:
+                havuz.append(deger)
+    else:
+        havuz = list(pozitif)
+    havuz = sorted(set(havuz))
+    sec = havuz[0]
+    for deger in havuz[1:]:
         if uzak_mi(deger, sec, maks):
             nedenler.append(
                 f"Derinlik {deger:g} m, log derinliği {sec:g} m'nin çok ötesinde. Kuyu boyuna yazılmadı."
@@ -85,16 +152,40 @@ def _log_sec(adaylar: list[float], maks: float) -> tuple[float | None, list[str]
 def _tabaka_dipleri(saha, no: str, maks: float) -> list[float]:
     dipler = []
     for tabaka in saha.tabakalar:
-        if tabaka.sondaj != no or tabaka.alt_m <= tabaka.ust_m:
+        if tabaka.sondaj != no or not tabaka.cizilir or tabaka.alt_m <= tabaka.ust_m:
+            continue
+        if lejant_metni(" ".join((tabaka.tanim, tabaka.not_, tabaka.birim))):
             continue
         if 0 <= tabaka.alt_m <= maks:
             dipler.append(float(tabaka.alt_m))
     return dipler
 
 
+def _lejantlari_ayir(saha) -> None:
+    """Açıklama ve ayrışma lejantı ne kuyu boyu ne de sahne ölçeği olur."""
+    for tabaka in saha.tabakalar:
+        if not lejant_metni(" ".join((tabaka.tanim, tabaka.not_, tabaka.birim))):
+            continue
+        tabaka.supheli = True
+        tabaka.cizilir = False
+        ek = "Ayrışma lejantı kuyu boyuna ve sahneye yazılmadı."
+        if ek not in (tabaka.not_ or ""):
+            tabaka.not_ = (tabaka.not_ + " " if tabaka.not_ else "") + ek
+    for deney in saha.deneyler:
+        metin = " ".join(deney.notlar + [str(v) for v in deney.parametreler.values() if isinstance(v, str)])
+        if not lejant_metni(metin):
+            continue
+        deney.supheli = True
+        deney.cizilir = False
+        ek = "Ayrışma lejantı kuyu boyuna ve sahneye yazılmadı."
+        if ek not in deney.notlar:
+            deney.notlar.append(ek)
+
+
 def olculeri_denetle(saha) -> None:
     """Log boyunu seçer, aşırı derinlik ve YASS'ı şüpheliye alır, sahneden çıkarır."""
     maks = maks_derinlik(saha)
+    _lejantlari_ayir(saha)
     for sondaj in saha.sondajlar:
         if sondaj.no == ATANMAMIS:
             for ham in sondaj.derinlik_adaylari:
@@ -182,7 +273,11 @@ def olculeri_denetle(saha) -> None:
                 if deger is not None and not uzak_mi(float(deger), None, maks):
                     aday.append(float(deger))
         if aday:
-            sondaj.derinlik_m = max(aday)
+            sec, deney_neden = _log_sec(aday, maks)
+            for neden in deney_neden:
+                isaretle(sondaj, "Derinlik", neden)
+            if sec is not None:
+                sondaj.derinlik_m = sec
 
     for sondaj in saha.sondajlar:
         if sondaj.yass_m is None:
@@ -219,7 +314,7 @@ def supheli_listesi(saha) -> list[str]:
         notlar = list(sondaj.notlar)
         alanlar = sondaj.supheli_alanlar or ["değer"]
         for alan in alanlar:
-            bagli = [n for n in notlar if alan.lower() in n.lower()]
+            bagli = [n for n in notlar if not_bu_alan(n, alan)]
             for not_ in bagli:
                 notlar.remove(not_)
             if not bagli and len(alanlar) == 1 and notlar:

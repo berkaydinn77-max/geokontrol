@@ -99,6 +99,110 @@ def test_bayrak_derinlik_yerel_ve_vs30():
     assert not any("0" in (b.metin or "") and "30" in (b.metin or "") and "760" in (b.metin or "") and "–" in (b.metin or "") for b in bilgi)
 
 
+def test_ayrisma_lejanti_kuyu_boyu_olmaz():
+    """Tesseract SK-2 adayları. 21 yok; 90 sayfa 35 lejantı. Zincir 90'a tırmanmaz."""
+    aday = [0, 3, 5, 7, 10, 20, 25, 35, 50, 75, 90]
+    kayitlar = [
+        Kayit("sondaj_liste", "SK-1", 12.0, None, None, 33, {"kot": _deger("kot", 8)}, "ocr"),
+    ]
+    for der in aday:
+        kayitlar.append(Kayit("sondaj_liste", "SK-2", float(der), None, None, 35 if der >= 25 else 34, {}, "ocr"))
+    kayitlar.append(Kayit("zemin", "SK-2", 90.0, 100.0, None, 35, {
+        "tanim": Deger("tanim", "90–100 % Tamamen Ayrışmış", "", 35, "90–100 % Tamamen Ayrışmış", 80),
+    }, "ocr"))
+    rapor = Rapor("ozet_soguk.json", 224, 1, 224, {}, kayitlar, [], [], [], "tesseract")
+    saha = saha_sonuctan(rapor)
+    sk2 = next(s for s in saha.sondajlar if s.no == "SK-2")
+    assert sk2.derinlik_m == 20
+    assert sk2.derinlik_m != 90
+    sahne = sahne_hazirla(saha, Secenek(), n=8)
+    assert sahne.konum["SK-2"].derinlik == 20
+    fig = Figure()
+    profil_ciz(fig, sahne, Secenek())
+    z0, z1 = fig.axes[0].get_zlim()
+    assert z0 > -40
+    assert z1 - z0 < 50
+
+    yalniz = Rapor("lejant.json", 1, 1, 1, {}, [
+        Kayit("sondaj_liste", "SK-2", 90.0, None, None, 35, {
+            "tanim": Deger("tanim", "90–100 % Tamamen Ayrışmış", "", 35, "lejant", 70),
+        }, "ocr"),
+        Kayit("zemin", "SK-2", 25.0, 50.0, None, 35, {
+            "tanim": Deger("tanim", "25–50 % Az ayrışmış", "", 35, "lejant", 70),
+        }, "ocr"),
+    ], [], [], [], "tesseract")
+    saha2 = saha_sonuctan(yalniz)
+    sk = next(s for s in saha2.sondajlar if s.no == "SK-2")
+    assert sk.derinlik_m is None
+    assert "Derinlik" in sk.supheli_alanlar
+    sahne2 = sahne_hazirla(saha2, Secenek(), n=6)
+    assert sahne2.konum["SK-2"].derinlik == 0
+    fig2 = Figure()
+    profil_ciz(fig2, sahne2, Secenek())
+    alt, _ust = fig2.axes[0].get_zlim()
+    assert alt > -30
+
+
+def test_guven_ekrandaki_sayinin_guvenidir():
+    from zeminprofil3d.gui import _hucre_bayrak
+    from zeminprofil3d.metin import tr_sayi
+    from zeminprofil3d.olcu import supheli_listesi
+    from zeminprofil3d.schema import Sondaj
+
+    kayitlar = [
+        Kayit("sondaj_liste", "SK-3", 21.0, None, None, 37, {
+            "yass": _deger("yass", 83.0, guven=45, supheli=True, neden="YASS sayfa 37"),
+            "kot": _deger("kot", 11),
+        }, "ocr"),
+        Kayit("sondaj_liste", "SK-3", 21.0, None, None, 37, {
+            "yass": Deger("yass", "Çok Ayrışmış kil", "", 37, "Çok Ayrışmış", 67, True, "YASS Çok Ayrışmış"),
+        }, "ocr"),
+        Kayit("sondaj_liste", "SK-2", 21.0, None, None, 34, {
+            "y": _deger("y", 2.0, guven=60, supheli=True, neden="Y koordinatı 2,0"),
+            "kot": _deger("kot", 12),
+        }, "ocr"),
+        Kayit("sondaj_liste", "SK-2", 21.0, None, None, 34, {
+            "y": _deger("y", 832832.0, guven=37, supheli=True, neden="Y koordinatı 832832"),
+            "yass": _deger("yass", 27091770.0, guven=38, supheli=True, neden="YASS koordinat karıştı"),
+        }, "ocr"),
+    ]
+    rapor = Rapor("ozet_soguk.json", 224, 1, 224, {}, kayitlar, [], [], [], "tesseract")
+    saha = saha_sonuctan(rapor)
+    sk3 = next(s for s in saha.sondajlar if s.no == "SK-3")
+    sk2 = next(s for s in saha.sondajlar if s.no == "SK-2")
+    assert sk3.yass_m == 83
+    assert sk3.guven.get("YASS") == 45
+    assert sk2.y_dogu == 15
+    assert "Y" not in sk2.guven
+    assert "X" not in sk2.guven
+    assert "Y" not in sk2.supheli_alanlar
+    hucre = _hucre_bayrak(sk2, "Y", sk2.y_dogu, tr_sayi)
+    assert "37" not in hucre
+    assert "güven" not in hucre
+    metin = "\n".join(supheli_listesi(saha))
+    yass = next(s for s in metin.splitlines() if "SK-3" in s and "YASS" in s)
+    assert "45" in yass
+    assert "67" not in yass
+    assert "Çok Ayrışmış" not in yass or "45" in yass
+
+    elle = Sondaj(
+        "SK-2",
+        y_dogu=15,
+        x_kuzey=0,
+        yass_m=27091770,
+        supheli=True,
+        supheli_alanlar=["Y", "YASS"],
+        notlar=["Y koordinatı 832832", "YASS koordinat karıştı"],
+        guven={"Y": 37, "YASS": 38},
+    )
+    satirlar = supheli_listesi(Saha(sondajlar=[elle]))
+    y_satir = next(s for s in satirlar if "· Y ·" in s or s.startswith("? SK-2 · Y "))
+    yass_satir = next(s for s in satirlar if "YASS" in s)
+    assert "koordinat karıştı" not in y_satir
+    assert "koordinat karıştı" in yass_satir
+    assert "832832" not in yass_satir
+
+
 def test_yerel_oner_datum_etiketini_eger():
     kuyu = Sondaj("SK-3", koordinat_sistemi="ITRF96_TM3", derinlik_m=21, kot_m=10)
     yerel_oner([kuyu])
