@@ -730,9 +730,15 @@ class Arayuz:
         pencere = self.tk.Toplevel(self.pencere)
         pencere.title("Dışa Aktar")
         pencere.transient(self.pencere)
-        self.ttk.Label(pencere, text="Dosya kaydedilir. Tarayıcı açılmaz.").pack(anchor="w", padx=12, pady=(12, 6))
+        self.ttk.Label(
+            pencere,
+            text="Dosya kaydedilir. Tarayıcı açılmaz.\n3B ve kesit, ekrandaki değerlerle yazılır.",
+            wraplength=360,
+        ).pack(anchor="w", padx=12, pady=(12, 6))
         self.ttk.Button(pencere, text="Etkileşimli HTML (3B)", command=lambda: self._html_kaydet(pencere)).pack(fill="x", padx=12, pady=4)
-        self.ttk.Button(pencere, text="PNG (ekrandaki sekme)", command=lambda: self._png_kaydet(pencere)).pack(fill="x", padx=12, pady=(4, 12))
+        self.ttk.Button(pencere, text="PNG: 3B profil", command=lambda: self._rapor_png(pencere, "3b")).pack(fill="x", padx=12, pady=4)
+        self.ttk.Button(pencere, text="PNG: Kesit", command=lambda: self._rapor_png(pencere, "kesit")).pack(fill="x", padx=12, pady=4)
+        self.ttk.Button(pencere, text="PDF: 3B ve kesit", command=lambda: self._rapor_pdf(pencere)).pack(fill="x", padx=12, pady=(4, 12))
 
     def _html_kaydet(self, pencere) -> None:
         yol = self.filedialog.asksaveasfilename(
@@ -762,30 +768,61 @@ class Arayuz:
 
         threading.Thread(target=is_parcasi, daemon=True).start()
 
-    def _png_kaydet(self, pencere) -> None:
-        from zeminprofil3d.cizim import png_kaydet
+    def _rapor_sahne(self):
+        if self._sahne is None:
+            self._hata(VeriHatasi("Önce Profili Oluştur'a basın."))
+            return None
+        return self._sahne, self._secenek(), list(self._kesit_sira)
 
+    def _rapor_png(self, pencere, hangisi: str) -> None:
+        from zeminprofil3d.cizim import rapor_figurleri, png_kaydet
+
+        paket = self._rapor_sahne()
+        if paket is None:
+            return
+        ad = "zeminprofil3d_3b.png" if hangisi == "3b" else "zeminprofil3d_kesit.png"
         yol = self.filedialog.asksaveasfilename(
             title="PNG kaydet",
             defaultextension=".png",
-            initialfile="zeminprofil3d.png",
+            initialfile=ad,
             filetypes=[("PNG", "*.png")],
         )
         if not yol:
             return
         pencere.destroy()
-        if self._sahne is None:
-            self._hata(VeriHatasi("Önce Profili Oluştur'a basın."))
-            return
-        self._ciz()
-        secili = self.defter.index(self.defter.select())
-        anahtar = ("3b", "kesit", "matris", "plan")[secili]
+        sahne, secenek, sira = paket
         try:
-            png_kaydet(self.figur[anahtar], yol)
+            fig3, figk = rapor_figurleri(sahne, secenek, sira)
+            png_kaydet(fig3 if hangisi == "3b" else figk, yol, dpi=160)
         except OSError as exc:
             self._hata(VeriHatasi(f"PNG yazılamadı.\n\n{exc}"))
             return
-        self.messagebox.showinfo("ZeminProfil3D", f"Görüntü kaydedildi:\n{yol}")
+        self.messagebox.showinfo("ZeminProfil3D", f"Görüntü kaydedildi. Tarayıcı açılmadı.\n\n{yol}")
+
+    def _rapor_pdf(self, pencere) -> None:
+        from zeminprofil3d.cizim import rapor_pdf_yaz
+
+        paket = self._rapor_sahne()
+        if paket is None:
+            return
+        yol = self.filedialog.asksaveasfilename(
+            title="PDF kaydet",
+            defaultextension=".pdf",
+            initialfile="zeminprofil3d_rapor.pdf",
+            filetypes=[("PDF", "*.pdf")],
+        )
+        if not yol:
+            return
+        pencere.destroy()
+        try:
+            rapor_pdf_yaz(*paket, yol)
+        except OSError as exc:
+            self._hata(VeriHatasi(f"PDF yazılamadı.\n\n{exc}"))
+            return
+        self.messagebox.showinfo(
+            "ZeminProfil3D",
+            f"Rapor sayfası kaydedildi. İlk sayfa 3B, ikinci sayfa kesit. Tarayıcı açılmadı.\n\n{yol}",
+        )
 
     def _ustunde(self, anahtar, event) -> None:
         if event.button or event.inaxes is None:

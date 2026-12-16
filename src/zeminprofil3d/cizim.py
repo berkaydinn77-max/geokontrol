@@ -422,6 +422,43 @@ def png_kaydet(fig: Figure, yol, dpi: int = 140) -> None:
     fig.savefig(yol, dpi=dpi, bbox_inches="tight", facecolor="white")
 
 
+# A4 yatay. Bakanlık zemin etüdü raporuna konacak sayfa.
+_A4_YATAY = (11.69, 8.27)
+
+
+def rapor_figurleri(sahne: Sahne, secenek: Secenek, kesit_sira: list[str] | None = None):
+    """Ekrandaki sahnenin 3B ve kesit kopyası. Yeni sayı üretilmez."""
+    sira = [n for n in (kesit_sira or kesit_sirasi(sahne)) if n in sahne.konum and n != "Atanmamış"]
+    fig3 = Figure(figsize=_A4_YATAY, dpi=110)
+    profil_ciz(fig3, sahne, secenek)
+    figk = Figure(figsize=_A4_YATAY, dpi=110)
+    kesit_ciz(figk, sahne, sira, secenek)
+    return fig3, figk
+
+
+def rapor_png_yaz(sahne: Sahne, secenek: Secenek, kesit_sira, yol_3b, yol_kesit) -> None:
+    fig3, figk = rapor_figurleri(sahne, secenek, kesit_sira)
+    png_kaydet(fig3, yol_3b, dpi=160)
+    png_kaydet(figk, yol_kesit, dpi=160)
+
+
+def rapor_pdf_yaz(sahne: Sahne, secenek: Secenek, kesit_sira, yol) -> None:
+    """İki sayfa: 3B profil, sonra kesit. Tarayıcı açılmaz."""
+    from matplotlib.backends.backend_pdf import PdfPages
+
+    from matplotlib.backends.backend_pdf import FigureCanvasPdf
+
+    fig3, figk = rapor_figurleri(sahne, secenek, kesit_sira)
+    with PdfPages(yol) as pdf:
+        for fig in (fig3, figk):
+            fig.set_canvas(FigureCanvasPdf(fig))
+            fig.savefig(pdf, dpi=160, facecolor="white")
+        bilgi = pdf.infodict()
+        baslik = sahne.saha.proje_adi or "ZeminProfil3D"
+        bilgi["Title"] = f"{baslik} — 3B profil ve kesit"
+        bilgi["Creator"] = "ZeminProfil3D"
+
+
 def _kuyular(ax, sahne: Sahne, bilgi: list[Bilgi]) -> list[Patch]:
     gorulen: dict[str, str] = {}
     for s in sahne.saha.sondajlar:
