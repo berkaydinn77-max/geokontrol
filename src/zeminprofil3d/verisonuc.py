@@ -749,7 +749,7 @@ def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
     s = _sondaj_al(havuz, no)
     y_ham = x_ham = kot = None
     y_bayrak = x_bayrak = kot_bayrak = None
-    from zeminprofil3d.olcu import lejant_metni
+    from zeminprofil3d.olcu import lejant_metni, lejant_nedeni
 
     satir_metni = " ".join(str(oge[1]) for oge in alan["_param"] if oge[1] not in (None, ""))
     lejant = lejant_metni(satir_metni)
@@ -786,7 +786,7 @@ def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
             if der_param is None:
                 pass
             elif lejant:
-                isaretle(s, "Derinlik", f"Derinlik {der_param:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+                isaretle(s, "Derinlik", lejant_nedeni(satir_metni, float(der_param)))
             else:
                 s.derinlik_adaylari.append(float(der_param))
         elif k in {"koordinatsistemi", "sistem", "datum"} and deger not in (None, "") and not s.koordinat_sistemi:
@@ -812,7 +812,7 @@ def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
             isaretle(s, "Kot", kot_bayrak[0], kot_bayrak[1])
     der = sayi(alan.get("derinlikm"))
     if der is not None and lejant:
-        isaretle(s, "Derinlik", f"Derinlik {der:g} m ayrışma lejantından; kuyu boyuna yazılmadı.")
+        isaretle(s, "Derinlik", lejant_nedeni(satir_metni, float(der)))
     elif der is not None:
         s.derinlik_adaylari.append(float(der))
     if not s.koordinat_sistemi and dogu is not None:

@@ -99,29 +99,56 @@ def test_bayrak_derinlik_yerel_ve_vs30():
     assert not any("0" in (b.metin or "") and "30" in (b.metin or "") and "760" in (b.metin or "") and "–" in (b.metin or "") for b in bilgi)
 
 
-def test_ayrisma_lejanti_kuyu_boyu_olmaz():
-    """Tesseract SK-2 adayları. 21 yok; 90 sayfa 35 lejantı. Zincir 90'a tırmanmaz."""
-    aday = [0, 3, 5, 7, 10, 20, 25, 35, 50, 75, 90]
-    kayitlar = [
-        Kayit("sondaj_liste", "SK-1", 12.0, None, None, 33, {"kot": _deger("kot", 8)}, "ocr"),
+def test_sayfa35_sikilik_lejanti_kuyu_boyu_olmaz():
+    """Sayfa 35: N 0-4 / 5-10 / 11-30 ve ayrışma yüzdeleri kuyu boyu değildir.
+
+    SK-3'ün 21 m logu ve SK-1'in gerçek SPT kotu durur.
+    """
+    sikilik = [
+        (0, "N 0-4 Çok Gevşek"),
+        (10, "N 5-10 Gevşek"),
+        (20, "N 11-30 Orta Sıkı"),
     ]
-    for der in aday:
-        kayitlar.append(Kayit("sondaj_liste", "SK-2", float(der), None, None, 35 if der >= 25 else 34, {}, "ocr"))
-    kayitlar.append(Kayit("zemin", "SK-2", 90.0, 100.0, None, 35, {
-        "tanim": Deger("tanim", "90–100 % Tamamen Ayrışmış", "", 35, "90–100 % Tamamen Ayrışmış", 80),
+    ayrisma = [
+        (25, "25–35 % Az ayrışmış"),
+        (35, "35–50 % Orta ayrışmış"),
+        (50, "50–75 % Çok ayrışmış"),
+        (75, "75–90 % Çok ayrışmış"),
+        (90, "90–100 % Tamamen Ayrışmış"),
+        (100, "100 % Tamamen Ayrışmış"),
+    ]
+    kayitlar = []
+    for der, yazi in sikilik + ayrisma:
+        kayitlar.append(Kayit("sondaj_liste", "SK-2", float(der), None, None, 35, {
+            "tanim": Deger("tanim", yazi, "", 35, yazi, 80),
+        }, "ocr"))
+    kayitlar.append(Kayit("sondaj_liste", "SK-3", 21.0, None, None, 34, {
+        "kot": _deger("kot", 11),
     }, "ocr"))
+    kayitlar.append(Kayit("spt", "SK-3", 6.0, None, None, 34, {"n": _deger("n", 14)}, "ocr"))
+    kayitlar.append(Kayit("spt", "SK-1", 4.5, None, None, 33, {"n": _deger("n", 9)}, "ocr"))
+    kayitlar.append(Kayit("spt", "SK-1", 7.5, None, None, 33, {"n": _deger("n", 16)}, "ocr"))
     rapor = Rapor("ozet_soguk.json", 224, 1, 224, {}, kayitlar, [], [], [], "tesseract")
     saha = saha_sonuctan(rapor)
     sk2 = next(s for s in saha.sondajlar if s.no == "SK-2")
-    assert sk2.derinlik_m == 20
-    assert sk2.derinlik_m != 90
+    sk3 = next(s for s in saha.sondajlar if s.no == "SK-3")
+    sk1 = next(s for s in saha.sondajlar if s.no == "SK-1")
+    assert sk2.derinlik_m is None
+    assert sk3.derinlik_m == 21
+    assert sk1.derinlik_m == 7.5
+    neden = " ".join(sk2.notlar)
+    for der in (0, 10, 20, 25, 35, 50, 75, 90, 100):
+        assert f"{der:g}" in neden
+    assert "sıkılık" in neden and "20" in neden
+    assert "son deney" in " ".join(sk1.notlar)
     sahne = sahne_hazirla(saha, Secenek(), n=8)
-    assert sahne.konum["SK-2"].derinlik == 20
+    assert sahne.konum["SK-2"].derinlik == 0
+    assert sahne.konum["SK-3"].derinlik == 21
+    assert sahne.konum["SK-1"].derinlik == 7.5
     fig = Figure()
     profil_ciz(fig, sahne, Secenek())
-    z0, z1 = fig.axes[0].get_zlim()
+    z0, _z1 = fig.axes[0].get_zlim()
     assert z0 > -40
-    assert z1 - z0 < 50
 
     yalniz = Rapor("lejant.json", 1, 1, 1, {}, [
         Kayit("sondaj_liste", "SK-2", 90.0, None, None, 35, {
@@ -183,7 +210,11 @@ def test_guven_ekrandaki_sayinin_guvenidir():
     yass = next(s for s in metin.splitlines() if "SK-3" in s and "YASS" in s)
     assert "45" in yass
     assert "67" not in yass
-    assert "Çok Ayrışmış" not in yass or "45" in yass
+    sk2_yass = "\n".join(s for s in metin.splitlines() if "SK-2" in s and "YASS" in s)
+    assert "27091770" in sk2_yass
+    assert "kuyudan derin" in sk2_yass
+    assert "sahneye çizilmedi" in sk2_yass
+    assert "büyük" in sk2_yass
 
     elle = Sondaj(
         "SK-2",

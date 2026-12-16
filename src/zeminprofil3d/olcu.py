@@ -30,22 +30,49 @@ def isaretle(kayit, alan: str, not_: str = "", guven: float | None = None) -> No
         kayit.guven[alan] = float(guven)
 
 
+# Türkçe harfler de kelimenin parçasıdır; 'büyük' içindeki y, Y alanı değildir.
+_KELIME = "0-9A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû"
+_N_SINIF = re.compile(
+    rf"(?<![{_KELIME}])N\s*\d{{1,3}}\s*[-–]\s*\d{{1,3}}",
+    re.IGNORECASE,
+)
+
+
 def not_bu_alan(not_: str, alan: str) -> bool:
-    """'Y' notu 'YASS' metninin içine düşmez."""
+    """Alan adı bütün kelimedir. 'Y' ne 'YASS' ne de 'büyük' ile eşleşir."""
     if not not_ or not alan:
         return False
-    return re.search(rf"(?<![0-9A-Za-z]){re.escape(alan)}(?![0-9A-Za-z])", not_, re.IGNORECASE) is not None
+    return re.search(
+        rf"(?<![{_KELIME}]){re.escape(alan)}(?![{_KELIME}])",
+        not_,
+        re.IGNORECASE,
+    ) is not None
+
+
+def lejant_turu(metin: str) -> str:
+    """'sikilik', 'ayrisma' ya da boş. Lejant satırı kuyu boyu değildir."""
+    if not metin:
+        return ""
+    k = katla(metin)
+    if _N_SINIF.search(metin) and any(s in k for s in ("gevsek", "siki", "kati", "orta")):
+        return "sikilik"
+    ayris = "ayris" in k or "bozunma" in k
+    if ayris and ("lejant" in k or "tamamen" in k or "%" in metin):
+        return "ayrisma"
+    return ""
 
 
 def lejant_metni(metin: str) -> bool:
-    """Ayrışma lejantı ve benzeri açıklama kuyu boyu değildir."""
-    if not metin:
-        return False
-    k = katla(metin)
-    ayris = "ayris" in k or "bozunma" in k
-    if ayris and ("lejant" in k or "tamamen" in k or "%" in metin):
-        return True
-    return False
+    return bool(lejant_turu(metin))
+
+
+def lejant_nedeni(metin: str, derinlik: float) -> str:
+    tur = lejant_turu(metin)
+    if tur == "sikilik":
+        return f"Derinlik {derinlik:g} m sıkılık lejantı (N aralığı); kuyu boyuna yazılmadı."
+    if tur == "ayrisma":
+        return f"Derinlik {derinlik:g} m ayrışma lejantından; kuyu boyuna yazılmadı."
+    return ""
 
 
 def ocr_koordinatini_birak(sondaj) -> None:
@@ -168,7 +195,9 @@ def _lejantlari_ayir(saha) -> None:
             continue
         tabaka.supheli = True
         tabaka.cizilir = False
-        ek = "Ayrışma lejantı kuyu boyuna ve sahneye yazılmadı."
+        ek = lejant_nedeni(" ".join((tabaka.tanim, tabaka.not_, tabaka.birim)), tabaka.alt_m) or (
+            "Lejant kuyu boyuna ve sahneye yazılmadı."
+        )
         if ek not in (tabaka.not_ or ""):
             tabaka.not_ = (tabaka.not_ + " " if tabaka.not_ else "") + ek
     for deney in saha.deneyler:
@@ -177,7 +206,10 @@ def _lejantlari_ayir(saha) -> None:
             continue
         deney.supheli = True
         deney.cizilir = False
-        ek = "Ayrışma lejantı kuyu boyuna ve sahneye yazılmadı."
+        der = deney.derinlik_m if deney.derinlik_m is not None else deney.alt_m
+        ek = lejant_nedeni(metin, float(der) if der is not None else 0.0) or (
+            "Lejant kuyu boyuna ve sahneye yazılmadı."
+        )
         if ek not in deney.notlar:
             deney.notlar.append(ek)
 
@@ -278,6 +310,11 @@ def olculeri_denetle(saha) -> None:
                 isaretle(sondaj, "Derinlik", neden)
             if sec is not None:
                 sondaj.derinlik_m = sec
+                isaretle(
+                    sondaj,
+                    "Derinlik",
+                    f"Log başlığı okunamadı. Kuyu boyu son deney kotu {sec:g} m olarak alındı.",
+                )
 
     for sondaj in saha.sondajlar:
         if sondaj.yass_m is None:
@@ -287,7 +324,7 @@ def olculeri_denetle(saha) -> None:
             isaretle(
                 sondaj,
                 "YASS",
-                f"YASS {sondaj.yass_m:g} m, kuyu derinliği {tavan:g} m'den büyük. Sahneye çizilmedi.",
+                f"YASS {tr_sayi(sondaj.yass_m, 0)} m kuyudan derin (kuyu {tr_sayi(tavan)} m'den büyük), sahneye çizilmedi.",
             )
             sondaj.yass_haric = True
         elif uzak_mi(sondaj.yass_m, None, maks):
