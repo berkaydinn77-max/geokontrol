@@ -127,35 +127,62 @@ def plan_ciz(fig: Figure, sahne: Sahne, secenek: Secenek) -> list[Bilgi]:
     return bilgi
 
 
+def spt_n_yazisi(deney) -> tuple[str, bool] | None:
+    """Logdaki SPT-N veya red yazısı. N yoksa sayı üretilmez."""
+    from zeminprofil3d.metin import katla
+
+    if deney.tur != "SPT" or not deney.cizilir:
+        return None
+    for ad, deger in deney.parametreler.items():
+        if deger in (None, "") or katla(ad) not in {"n", "sptn"}:
+            continue
+        supheli = ad in deney.supheli_alanlar
+        if isinstance(deger, (int, float)):
+            metin = tr_sayi(deger, 0)
+        else:
+            metin = str(deger).strip()
+        if supheli:
+            metin = "? " + metin
+        return metin, supheli
+    for ad, deger in deney.parametreler.items():
+        if deger in (None, "") or katla(ad) not in {"red", "ret", "refusal"}:
+            continue
+        return str(deger).strip(), True
+    return None
+
+
 def kesit_ciz(fig: Figure, sahne: Sahne, siralar: list[str], secenek: Secenek) -> list[Bilgi]:
     fig.clear()
     fig.patch.set_facecolor("white")
     ax = fig.add_subplot(111)
     bilgi: list[Bilgi] = []
-    secili = [n for n in siralar if n in sahne.konum]
+    secili = [n for n in siralar if n in sahne.konum and n != "Atanmamış"]
     if len(secili) < 2:
         ax.set_title("Kesit için en az iki sondaj seçin")
+        ax.text(
+            0.5, 0.5, "Kesit hattını soldaki listeden seçin.\nSıra, hattın yönüdür.",
+            transform=ax.transAxes, ha="center", va="center", fontsize=11, color="#1F4E79",
+        )
         return bilgi
     ch = [0.0]
     for a, b in zip(secili, secili[1:]):
         pa, pb = sahne.konum[a], sahne.konum[b]
         ch.append(ch[-1] + math.hypot(pb.dogu - pa.dogu, pb.kuzey - pa.kuzey))
     yarim = max(0.7, (ch[-1] or 1) * 0.012)
+    ax.plot(ch, [sahne.konum[n].kot for n in secili], color="#5C6B4A", linewidth=1.3, zorder=3)
     katmanlar = {no: _katmanlar(sahne, no) for no in secili}
-    for i in range(len(secili) - 1):
-        sol, sag = katmanlar[secili[i]], katmanlar[secili[i + 1]]
-        for k in range(min(len(sol), len(sag))):
-            t1, t2 = sol[k], sag[k]
-            k1, k2 = sahne.konum[secili[i]], sahne.konum[secili[i + 1]]
-            poly = [
-                (ch[i] + yarim, k1.kot - t1.ust_m),
-                (ch[i + 1] - yarim, k2.kot - t2.ust_m),
-                (ch[i + 1] - yarim, k2.kot - t2.alt_m),
-                (ch[i] + yarim, k1.kot - t1.alt_m),
-            ]
-            ax.add_patch(Polygon(poly, closed=True, facecolor=katman_rengi(t1), alpha=0.35, edgecolor="none", zorder=1))
     for i, no in enumerate(secili):
         k = sahne.konum[no]
+        if not katmanlar[no] and k.derinlik > 0:
+            ax.add_patch(Polygon(
+                [
+                    (ch[i] - yarim, k.kot),
+                    (ch[i] + yarim, k.kot),
+                    (ch[i] + yarim, k.kot - k.derinlik),
+                    (ch[i] - yarim, k.kot - k.derinlik),
+                ],
+                closed=True, facecolor="#D9D9D9", edgecolor="#333333", linewidth=0.4, zorder=2,
+            ))
         for t in katmanlar[no]:
             ax.add_patch(Polygon(
                 [
@@ -172,6 +199,7 @@ def kesit_ciz(fig: Figure, sahne: Sahne, siralar: list[str], secenek: Secenek) -
                 f"{tr_sayi(t.ust_m)}–{tr_sayi(t.alt_m)} m",
             ))
         ax.annotate(no, (ch[i], k.kot), textcoords="offset points", xytext=(0, 8), ha="center", fontsize=9, color="#1F4E79")
+        _kesit_spt(ax, sahne, no, ch[i], yarim, bilgi)
         if secenek.yass and (s := _sondaj(sahne, no)) and s.yass_m is not None and not s.yass_haric:
             isaret = "? " if "YASS" in s.supheli_alanlar else ""
             bilgi.append(Bilgi(ch[i], k.kot - s.yass_m, None, f"{isaret}{no} · YASS\nDerinlik: {tr_sayi(s.yass_m)} m\nKot: {tr_sayi(k.kot - s.yass_m)} m"))
@@ -198,13 +226,13 @@ def kesit_ciz(fig: Figure, sahne: Sahne, siralar: list[str], secenek: Secenek) -
                     edgecolors="white", linewidths=0.4,
                 )
                 bilgi.append(Bilgi(ch[i], sahne.konum[no].kot - der, None, deney_metni(d)))
-    ax.set_xlabel("Mesafe (m)")
+    ax.set_xlabel("Kesit boyunca mesafe (m)  ·  SPT-N, TBDY 2018")
     ax.set_ylabel("Kot (m)")
     ax.set_title("Kesit: " + " — ".join(secili), fontsize=11)
     ax.grid(True, alpha=0.3)
     if secenek.yass and any(line.get_label() and not line.get_label().startswith("_") for line in ax.get_lines()):
         ax.legend(fontsize=8)
-    fig.tight_layout()
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.84, bottom=0.12)
     return bilgi
 
 
@@ -270,6 +298,33 @@ def matris_ciz(fig: Figure, sahne: Sahne, secenek: Secenek) -> list[Bilgi]:
     fig.colorbar(izgara, ax=ax, shrink=0.85, label="Deney sayısı")
     fig.tight_layout()
     return bilgi
+
+
+def _kesit_spt(ax, sahne: Sahne, no: str, mesafe: float, yarim: float, bilgi: list[Bilgi]) -> None:
+    """SPT-N, kuyu kolonunun sağında. Sayı yoksa yazılmaz."""
+    k = sahne.konum[no]
+    for deney in sahne.saha.deneyler:
+        if deney.sondaj != no:
+            continue
+        yazilan = spt_n_yazisi(deney)
+        der = deney.orta_derinlik()
+        if yazilan is None or der is None:
+            continue
+        metin, _sup = yazilan
+        kot = k.kot - der
+        ax.annotate(
+            metin, (mesafe + yarim, kot),
+            textcoords="offset points", xytext=(3, 0),
+            fontsize=7, color="#1F4E79", va="center",
+        )
+        sayi = None
+        ham = metin[2:] if metin.startswith("? ") else metin
+        if ham.replace(",", ".").replace(".", "", 1).isdigit():
+            sayi = float(ham.replace(",", "."))
+        if sayi is not None and sayi >= 0:
+            boy = yarim * 3.2 * min(sayi, 50.0) / 50.0
+            ax.plot([mesafe + yarim, mesafe + yarim + boy], [kot, kot], color="#1F4E79", linewidth=1.1, zorder=6)
+        bilgi.append(Bilgi(mesafe + yarim, kot, None, f"{no} · SPT-N\n{metin}\nDerinlik: {tr_sayi(der)} m"))
 
 
 def kesit_sirasi(sahne: Sahne) -> list[str]:

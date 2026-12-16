@@ -133,7 +133,7 @@ class Arayuz:
         dugme = ttk.Frame(sol)
         dugme.pack(side="bottom", fill="x", pady=(6, 0))
         ttk.Button(dugme, text="Profili Oluştur", command=self._hesapla).pack(side="left")
-        ttk.Button(dugme, text="Kesit Al", command=self._kesit_penceresi).pack(side="left", padx=6)
+        ttk.Button(dugme, text="Kesit", command=self._kesit_goster).pack(side="left", padx=6)
         ttk.Button(dugme, text="Matris", command=self._matris).pack(side="left")
         ttk.Button(dugme, text="Dışa Aktar", command=self._disa_aktar).pack(side="left", padx=6)
 
@@ -212,6 +212,8 @@ class Arayuz:
             sayfa = ttk.Frame(self.defter)
             self.defter.add(sayfa, text=baslik)
             self.sekme[anahtar] = sayfa
+            if anahtar == "kesit":
+                self._kesit_seridi(sayfa)
             alan = ttk.Frame(sayfa)
             alan.pack(fill="both", expand=True)
             fig = self._Figure(figsize=(8, 5.6), dpi=100)
@@ -345,6 +347,8 @@ class Arayuz:
         self._saha = None
         self._sahne = None
         self._kesit_sira = []
+        if hasattr(self, "kesit_liste"):
+            self.kesit_liste.delete(0, "end")
         self._bilgi = {k: [] for k in self._bilgi}
         self.agac.delete(*self.agac.get_children())
         self._bos_figur()
@@ -393,6 +397,7 @@ class Arayuz:
 
     def _saha_goster(self, saha, ad: str) -> None:
         self._saha = saha
+        self._kesit_sira = []
         self._tablo_doldur()
         self._deney_kutulari()
         self.gunluk.configure(state="normal")
@@ -623,7 +628,8 @@ class Arayuz:
         self._bilgi["3b"] = profil_ciz(self.figur["3b"], self._sahne, secenek)
         self.tuval["3b"].draw_idle()
         if not self._kesit_sira:
-            self._kesit_sira = kesit_sirasi(self._sahne)
+            self._kesit_sira = [n for n in kesit_sirasi(self._sahne) if n != "Atanmamış"]
+        self._kesit_liste_doldur()
         self._bilgi["kesit"] = kesit_ciz(self.figur["kesit"], self._sahne, self._kesit_sira, secenek)
         self.tuval["kesit"].draw_idle()
         self._bilgi["matris"] = matris_ciz(self.figur["matris"], self._sahne, secenek)
@@ -655,62 +661,67 @@ class Arayuz:
         self._ciz()
         self.defter.select(self.sekme["matris"])
 
-    def _kesit_penceresi(self) -> None:
+    def _kesit_seridi(self, sayfa) -> None:
+        """Kesit hattı bu sekmenin içindedir. Ayrı pencere açılmaz."""
+        tk, ttk = self.tk, self.ttk
+        serit = ttk.Frame(sayfa, padding=(6, 6, 0, 6))
+        serit.pack(side="left", fill="y")
+        ttk.Label(serit, text="Kesit hattı").pack(anchor="w")
+        ttk.Label(serit, text="Sıra, hattın yönüdür.", wraplength=140).pack(anchor="w", pady=(0, 4))
+        self.kesit_liste = tk.Listbox(serit, height=12, width=16, exportselection=False)
+        self.kesit_liste.pack(fill="y", expand=True)
+        dugme = ttk.Frame(serit)
+        dugme.pack(fill="x", pady=4)
+        ttk.Button(dugme, text="Yukarı", command=lambda: self._kesit_tasi(-1)).pack(side="left")
+        ttk.Button(dugme, text="Aşağı", command=lambda: self._kesit_tasi(1)).pack(side="left", padx=2)
+        ttk.Button(serit, text="Çıkar", command=self._kesit_cikar).pack(anchor="w")
+        ttk.Button(serit, text="Kesiti çiz", command=self._kesit_uygula).pack(anchor="w", pady=(6, 0))
+
+    def _kesit_liste_doldur(self) -> None:
+        if not hasattr(self, "kesit_liste"):
+            return
+        self.kesit_liste.delete(0, "end")
+        for no in self._kesit_sira:
+            self.kesit_liste.insert("end", no)
+
+    def _kesit_tasi(self, yon: int) -> None:
+        liste = self.kesit_liste
+        sec = liste.curselection()
+        if not sec:
+            return
+        i = sec[0]
+        j = i + yon
+        if j < 0 or j >= liste.size():
+            return
+        metin = liste.get(i)
+        liste.delete(i)
+        liste.insert(j, metin)
+        liste.selection_set(j)
+
+    def _kesit_cikar(self) -> None:
+        sec = self.kesit_liste.curselection()
+        if sec:
+            self.kesit_liste.delete(sec[0])
+
+    def _kesit_goster(self) -> None:
         if self._saha is None:
             self._hata(VeriHatasi("Önce bir dosya açın."))
             return
-        from zeminprofil3d.cizim import kesit_sirasi
+        self.defter.select(self.sekme["kesit"])
+        if self._sahne is None:
+            self._hesapla()
 
-        tk, ttk = self.tk, self.ttk
-        pencere = tk.Toplevel(self.pencere)
-        pencere.title("Kesit Al")
-        pencere.transient(self.pencere)
-        ttk.Label(pencere, text="Sondaj sırası kesitin yönüdür. Yukarı ve aşağı ile değiştirin.").pack(anchor="w", padx=10, pady=(10, 4))
-        liste = tk.Listbox(pencere, height=10, width=28, exportselection=False)
-        liste.pack(fill="both", expand=True, padx=10)
-        sira = self._kesit_sira or (kesit_sirasi(self._sahne) if self._sahne else [s.no for s in self._saha.sondajlar])
-        for no in sira:
-            liste.insert("end", no)
-
-        def tasi(yon: int) -> None:
-            sec = liste.curselection()
-            if not sec:
-                return
-            i = sec[0]
-            j = i + yon
-            if j < 0 or j >= liste.size():
-                return
-            metin = liste.get(i)
-            liste.delete(i)
-            liste.insert(j, metin)
-            liste.selection_set(j)
-
-        def cikar() -> None:
-            sec = liste.curselection()
-            if sec:
-                liste.delete(sec[0])
-
-        dugme = ttk.Frame(pencere)
-        dugme.pack(fill="x", padx=10, pady=8)
-        ttk.Button(dugme, text="Yukarı", command=lambda: tasi(-1)).pack(side="left")
-        ttk.Button(dugme, text="Aşağı", command=lambda: tasi(1)).pack(side="left", padx=4)
-        ttk.Button(dugme, text="Çıkar", command=cikar).pack(side="left")
-
-        def ciz() -> None:
-            secilen = [liste.get(i) for i in range(liste.size())]
-            if len(secilen) < 2:
-                self.messagebox.showerror("ZeminProfil3D", "Kesit için en az iki sondaj bırakın.", parent=pencere)
-                return
-            self._kesit_sira = secilen
-            pencere.destroy()
-            if self._sahne is None:
-                self._hesapla()
-            else:
-                self._ciz()
-                self.defter.select(self.sekme["kesit"])
-
-        ttk.Button(pencere, text="Kesiti çiz", command=ciz).pack(anchor="e", padx=10, pady=(0, 10))
-        pencere.grab_set()
+    def _kesit_uygula(self) -> None:
+        if self._sahne is None:
+            self._hata(VeriHatasi("Önce profili oluşturun."))
+            return
+        secilen = [self.kesit_liste.get(i) for i in range(self.kesit_liste.size())]
+        if len(secilen) < 2:
+            self.messagebox.showerror("ZeminProfil3D", "Kesit için en az iki sondaj bırakın.")
+            return
+        self._kesit_sira = secilen
+        self._ciz()
+        self.defter.select(self.sekme["kesit"])
 
     def _disa_aktar(self) -> None:
         if self._saha is None:
