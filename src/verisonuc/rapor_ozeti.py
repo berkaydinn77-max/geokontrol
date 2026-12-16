@@ -78,6 +78,11 @@ def _aralik(kayitlar: list[Kayit], alan: str, birim: str) -> str:
         str(k.degerler[alan].deger) for k in kayitlar
         if k.degerler.get(alan) and isinstance(k.degerler[alan].deger, str)
     ]
+    if not degerler:
+        for k in kayitlar:
+            g = k.degerler.get("grafik")
+            if g is not None and isinstance(g.deger, str) and g.deger:
+                return str(g.deger)
     if not degerler and yazilar:
         return yazilar[0]
     if not degerler:
@@ -101,9 +106,8 @@ def _satir(kod, ad, grup, kayitlar, alan, birim, hedef, deney_adi) -> OzetSatir:
 
 
 def _jeo(k: Kayit, *parca: str) -> bool:
+    """Yöntem adı tutuyorsa grafik sayfası da sayılır. Sayı yoksa aralık metni grafiği yazar."""
     if k.deney != "jeofizik":
-        return False
-    if "grafik" in k.degerler and not any(a in k.degerler for a in ("vs", "vp", "ozdirenc", "vs30", "f0")):
         return False
     y = _yontem(k)
     return any(p in y for p in parca)
@@ -119,7 +123,7 @@ def satirlar_kur(rapor: Rapor) -> list[OzetSatir]:
         ("cpt", "CPT", "Saha", lambda k: k.deney == "cpt", "qc", "MPa", "deney", "CPT"),
         ("permeabilite", "Permeabilite", "Saha", lambda k: k.deney == "permeabilite", "k", "cm/s", "deney", "Permeabilite"),
         ("karot", "Karot / RQD", "Saha", lambda k: k.deney == "kaya" and any(a in k.degerler for a in ("rqd", "tcr")), "rqd", "%", "deney", "Kaya"),
-        ("masw", "MASW", "Jeofizik", lambda k: _jeo(k, "masw") and "vs" in k.degerler, "vs", "m/s", "jeofizik", "Jeofizik"),
+        ("masw", "MASW", "Jeofizik", lambda k: _jeo(k, "masw"), "vs", "m/s", "jeofizik", "Jeofizik"),
         ("kirilma", "Sismik kırılma", "Jeofizik", lambda k: _jeo(k, "kiril"), "vp", "m/s", "jeofizik", "Jeofizik"),
         ("remi", "ReMi", "Jeofizik", lambda k: _jeo(k, "remi"), "vs", "m/s", "jeofizik", "Jeofizik"),
         ("spac", "SPAC", "Jeofizik", lambda k: _jeo(k, "spac"), "vs", "m/s", "jeofizik", "Jeofizik"),
@@ -168,8 +172,11 @@ def _meta(rapor: Rapor) -> tuple[str, str, str]:
 def _kuyular(rapor: Rapor):
     bilgi: dict[str, dict] = {}
     sayfalar = []
+    for ad in rapor.sondajlar():
+        if ad and not str(ad).upper().startswith("NO-"):
+            bilgi.setdefault(ad, {"derinlik": None, "yass": "", "sayfa": ""})
     for k in rapor.kayitlar:
-        if k.deney != "sondaj_liste" or not k.sondaj:
+        if k.deney != "sondaj_liste" or not k.sondaj or str(k.sondaj).upper().startswith("NO-"):
             continue
         satir = bilgi.setdefault(k.sondaj, {"derinlik": None, "yass": "", "sayfa": k.sayfa})
         sayfalar.append(k.sayfa)

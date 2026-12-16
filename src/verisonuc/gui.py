@@ -442,10 +442,6 @@ if TK_VAR:
             self.dur_btn.configure(state="disabled")
             self.aktar_btn.configure(state="normal")
             self.profil_btn.configure(state="normal")
-            self.sayac_var.set(
-                f"Sayfa: {len(rapor.sayfalar)}    Kayıt: {len(rapor.kayitlar)}    "
-                f"Şüpheli: {len(rapor.supheli_degerler())}    Sondaj: {len(rapor.sondajlar())}"
-            )
             self._ozet_doldur()
             self._agac_doldur()
             self._kontrol_doldur()
@@ -557,6 +553,10 @@ if TK_VAR:
         def _ozet_doldur(self):
             from verisonuc.rapor_ozeti import metin_yaz, rapor_ozeti
             ozet = rapor_ozeti(self.rapor)
+            self.sayac_var.set(
+                f"Sayfa: {len(self.rapor.sayfalar)}    Kayıt: {len(self.rapor.kayitlar)}    "
+                f"Şüpheli: {len(self.rapor.supheli_degerler())}    Sondaj: {ozet.sondaj_sayisi}"
+            )
             self.ozet_metin.delete("1.0", "end")
             self.ozet_metin.insert("end", metin_yaz(ozet))
             self.ozet_tablo.delete(*self.ozet_tablo.get_children())

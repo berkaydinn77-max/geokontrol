@@ -202,7 +202,7 @@ def test_log_yass_derinlik_ve_ret():
     from verisonuc.modeller import HamSayfa
     metin = (
         "SONDAJ LOGU\nSondaj Derinliği 21,00 m\nSondaj No SK-2\n"
-        "X 27091770\nYeraltı suyu (m) : 2,50\n"
+        "27091770 Yeraltı suyu (m) : 2,50\n"
         "1,50 SPT-1 10 50/2 R siltli kum\n"
         "4,50 SPT-3 1 5 9 14 siSa-siltli kumlar\n"
         "Kıvam Durum (ince daneli)\n"
@@ -211,17 +211,87 @@ def test_log_yass_derinlik_ve_ret():
     kayit, _t = sayfa_cikar(HamSayfa(34, metin, sinif="sondaj_log"))
     liste = [k for k in kayit if k.deney == "sondaj_liste"]
     assert liste and liste[0].degerler["derinlik"].deger == pytest.approx(21)
-    assert liste[0].degerler["yass"].deger == pytest.approx(2.5)
-    assert not liste[0].degerler["yass"].supheli
+    assert "yass" not in liste[0].degerler
     assert not any(k.deney == "sondaj_liste" and k.degerler.get("derinlik") and k.degerler["derinlik"].deger == pytest.approx(90) for k in kayit)
     ret = next(k for k in kayit if k.deney == "spt" and "ret" in k.degerler)
     assert ret.derinlik_m == pytest.approx(1.5)
     assert ret.degerler["ret_darbe"].deger == 50
     assert ret.degerler["ret_cm"].deger == pytest.approx(2)
     assert "n" not in ret.degerler
+    assert "n_esdeger" not in ret.degerler
     olcu = next(k for k in kayit if k.deney == "spt" and k.derinlik_m == pytest.approx(4.5))
     assert olcu.degerler["n"].deger == pytest.approx(14)
     assert [olcu.degerler[a].deger for a in ("n15_1", "n15_2", "n15_3")] == [1, 5, 9]
+    temiz = (
+        "SONDAJ LOGU\nSondaj Derinliği 12,00 m\nSondaj No SK-1\n"
+        "Yeraltı suyu (m) : 4,20\n"
+    )
+    kayit, _t = sayfa_cikar(HamSayfa(2, temiz, sinif="sondaj_log"))
+    liste = [k for k in kayit if k.deney == "sondaj_liste"]
+    assert liste[0].degerler["yass"].deger == pytest.approx(4.2)
+    assert not liste[0].degerler["yass"].supheli
+
+
+def test_sondaj_no_baslik_kuyu_degil():
+    from verisonuc.birimler import norm_sondaj
+    from verisonuc.cikar import _sayfa_sondaj, rapor_kur
+    from verisonuc.modeller import HamSayfa
+    assert norm_sondaj("No 2") is None
+    assert norm_sondaj("NO-3") is None
+    assert norm_sondaj("SK-2") == "SK-2"
+    assert _sayfa_sondaj("Tablo 3 SPT-N\nSondaj No\n2\n17\n25\n") is None
+    assert _sayfa_sondaj("Sondaj No: SK-3\nDerinlik 6,00") == "SK-3"
+    once = HamSayfa(32, "SONDAJ LOGU\nSondaj Derinliği 26,00 m\nSondaj No SK-1\n3,00 SPT-2 3 4 5 9 kil\n", sinif="sondaj_log")
+    arka = HamSayfa(33, "SONDAJ LOGU\nSonda Derinliği 21,00 m\n16,50 SPT-11 2 4 6 kil\n25,50 SPT-17 50/3 R\n", sinif="sondaj_log")
+    rapor = rapor_kur([once, arka], "x", 2, 32, 33, "test")
+    assert "NO-2" not in rapor.sondajlar()
+    devam = [k for k in rapor.kayitlar if k.sayfa == 33 and k.deney == "spt"]
+    assert devam and all(k.sondaj == "SK-1" for k in devam)
+
+
+def test_su_ve_presiyometre_formu():
+    from verisonuc.cikar import sayfa_cikar
+    from verisonuc.modeller import HamSayfa
+    su = sayfa_cikar(HamSayfa(55, "Su muhtevası (%) 32,64\nSondaj No SK-1\n", sinif="su"))[0]
+    w = next(k for k in su if k.deney == "su" and k.degerler.get("w"))
+    assert w.degerler["w"].deger == pytest.approx(32.64)
+    assert not w.degerler["w"].supheli
+    yogun = sayfa_cikar(HamSayfa(
+        52,
+        "TOPLU SONUÇ RAPORU\nSK-1 SPT 6.00-6.45 1,83 19,74 2,28 29,54\n",
+        sinif="elek",
+    ))[0]
+    iyi = [k for k in yogun if k.deney == "su" and k.degerler.get("w") and not k.degerler["w"].supheli]
+    assert any(k.degerler["w"].deger == pytest.approx(19.74) for k in iyi)
+    kotu = [k for k in yogun if k.deney == "su" and k.degerler.get("w") and k.degerler["w"].deger == pytest.approx(1.83)]
+    assert not kotu or kotu[0].degerler["w"].supheli
+    form = (
+        "PRESİYOMETRE DENEY RAPORU\nSondaj No SK-3\nDeney Der./Test Depth (m) 6.00\n"
+        "Limit Basınç/Limit Pressure PL (kg/cm²) 5,21\n"
+        "Net Limit Basınç PL* 3,01\n"
+        "Elastisite Modülü Em (kg/cm²) 33,05\n"
+    )
+    kayit, _t = sayfa_cikar(HamSayfa(40, form, sinif="presiyometre"))
+    pres = next(k for k in kayit if k.deney == "presiyometre" and k.sayfa == 40)
+    assert pres.sondaj == "SK-3"
+    assert pres.derinlik_m == pytest.approx(6)
+    assert pres.degerler["emodul"].deger == pytest.approx(33.05 * 98.0665, rel=1e-3)
+    assert pres.degerler["plimit"].deger == pytest.approx(5.21 * 98.0665, rel=1e-3)
+    assert pres.degerler["plnet"].deger == pytest.approx(3.01 * 98.0665, rel=1e-3)
+
+
+def test_masw_grafik_ozette_yok_degil():
+    from verisonuc.modeller import Deger, Kayit, Rapor
+    from verisonuc.rapor_ozeti import rapor_ozeti
+    grafik = Kayit("jeofizik", None, None, None, None, 11, {
+        "grafik": Deger("grafik", "grafik olarak var, sayısallaştırılmadı", "", 11, "", 90),
+        "yontem": Deger("yontem", "MASW", "", 11, "", 90),
+    })
+    rapor = Rapor("x.pdf", 1, 1, 1, {}, [grafik], [], [], [], "tesseract")
+    masw = next(s for s in rapor_ozeti(rapor).satirlar if s.kod == "masw")
+    assert masw.sayi == 1
+    assert "sayısallaştırılmadı" in masw.aralik
+    assert 11 in masw.sayfalar
 
 
 def test_derinlik_virgul_onarimi():

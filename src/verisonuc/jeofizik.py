@@ -152,10 +152,15 @@ def jeofizik_ekle(sayfa: HamSayfa, mevcut: list[Kayit]) -> list[Kayit]:
         a, b = sayi(ar.group(1)), sayi(ar.group(2))
         if a is None or b is None or b <= a or b > 200:
             continue
+        def yil(deger: float) -> bool:
+            n = int(deger)
+            if not (1990 <= n <= 2035) or abs(deger - n) > 0.01:
+                return False
+            return re.search(rf"\d{{1,2}}[./]\d{{1,2}}[./]{n}|{n}\s*tarih|[a-z]+[- ]{n}", ys) is not None
         kalan = []
         for tok in re.findall(r"\d+(?:[.,]\d+)?", satir[ar.end():]):
             deger = sayi(tok)
-            if deger is not None:
+            if deger is not None and not yil(deger):
                 kalan.append(deger)
         alanlar = {}
         satir_y = _yontem(satir) or yontem

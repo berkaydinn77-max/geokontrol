@@ -1,8 +1,9 @@
 """Sondaj logundaki SPT ve başlık.
 
 Kuyu derinliği yalnız başlıktaki 'Sondaj derinliği' veya 'kuyu sonu' satırından gelir.
-YASS yalnız 'Yeraltı suyu' / YASS etiketinin sağındaki sayıdır; koordinat YASS olmaz.
-Ret için N uydurulmaz. Eşdeğer N ve N60 ayrı, türetilmiş sütunlardır.
+YASS, yeraltı suyu hücresinden veya yeraltı suyu simgesinden okunur. Koordinat ve
+yan sütundaki derinlik kutusu YASS olmaz. Okunamazsa boş kalır. Ret için N ve
+eşdeğer N uydurulmaz. N60 ayrı, türetilmiş bir sütundur.
 """
 
 from __future__ import annotations
@@ -77,17 +78,26 @@ def _baslik_derinlik(ust: str) -> float | None:
 
 
 def _baslik_yass(ust: str, kuyu: float | None) -> tuple[float | None, bool, str]:
-    """Etiketin sağındaki sayı. Soldaki koordinat alınmaz."""
+    """Yeraltı suyu hücresi. Koordinatla aynı satırdaki sayı yan derinlik kutusudur."""
     for satir in ust.splitlines():
         y = _duz(satir)
         m = re.search(r"(?:yeralti\s*suyu|yass)\s*(?:\(m\)|m)?\s*[:=]?\s*([0-9]+(?:\.[0-9]+)?)", y)
         if not m:
             continue
+        # '27091770 Yeraltı suyu (m) : 2,50' satırında 2,50 derinlik sütunudur.
+        if re.search(r"\d{6,}", satir):
+            continue
+        # Sayının ardından ad soyadı gibi başka bir hücre geliyorsa sütunlar karışıktır.
+        sonra = y[m.end():]
+        if re.search(r"[a-z]{3,}", sonra):
+            continue
         deger = sayi(m.group(1))
         if deger is None:
             continue
         sup, neden = yass_denetle(deger, kuyu)
-        return deger, sup, neden or "Yeraltı suyu etiketi."
+        if sup:
+            continue
+        return deger, False, "Yeraltı suyu etiketi."
     return None, False, ""
 
 
@@ -175,7 +185,6 @@ def satir_spt(metin: str) -> dict | None:
         darbe = int(ret.group(1))
         cm = sayi(ret.group(2))
         onceki = [int(x) for x in re.findall(r"\d+", darbeler[: ret.start()]) if 0 <= int(x) <= 80]
-        esdeger = round(darbe * 30.0 / cm, 1) if cm and cm > 0 else None
         return {
             "derinlik_m": derinlik,
             "numune": numune,
@@ -183,7 +192,6 @@ def satir_spt(metin: str) -> dict | None:
             "ret_darbe": darbe,
             "ret_cm": cm,
             "n15_1": onceki[0] if onceki else None,
-            "n_esdeger": esdeger,
             "tanim": _tanim(sonra),
             "ham": " ".join(metin.split()),
         }
@@ -238,12 +246,6 @@ def _kayit_yap(satir: dict, sayfa: HamSayfa, sondaj: str | None, guven: float) -
             degerler["ret_darbe"] = _deger("ret_darbe", satir["ret_darbe"], sayfa.no, ham, guven)
         if satir.get("ret_cm") is not None:
             degerler["ret_cm"] = _deger("ret_cm", satir["ret_cm"], sayfa.no, ham, guven)
-        if satir.get("n_esdeger") is not None:
-            degerler["n_esdeger"] = _deger(
-                "n_esdeger", satir["n_esdeger"], sayfa.no, ham, min(guven, 80),
-                "Türetilmiş eşdeğer N = ret darbesi × 30 / ilerleme (cm). Ölçülen N değildir.",
-                True,
-            )
     else:
         n15 = satir.get("n15") or [None, None, None]
         for alan, deger in zip(("n15_1", "n15_2", "n15_3"), n15):

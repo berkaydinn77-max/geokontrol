@@ -226,7 +226,7 @@ def tablodan(tablo: list[list[HucreHam]], sayfa: HamSayfa) -> tuple[list[Kayit],
 
 
 _SAYFA_SONDAJ = re.compile(
-    r"sondaj\s*(?:no|kuyusu|numaras[ıi])?\s*[:\-]?\s*([A-Za-z]{1,4}\s*[-–]?\s*\d{1,3})",
+    r"sondaj\s*(?:no|kuyusu|numaras[ıi])\s*[:\-/]?\s*((?:SK|BH|CPT|SD|KUYU)\s*[-–]?\s*\d{1,3})",
     re.IGNORECASE,
 )
 
@@ -265,7 +265,7 @@ def metinden(sayfa: HamSayfa) -> list[Kayit]:
     y = yumusat(re.sub(r"(\d)\s*,\s*(\d)", r"\1.\2", metin))
     sondaj = _sayfa_sondaj(metin)
     if not sondaj and sayfa.sinif in {"elek", "hidrometre", "atterberg", "su", "presiyometre"}:
-        msk = re.search(r"\bSK\s*[-–]?\s*(\d{1,2})\b", metin, re.IGNORECASE)
+        msk = re.search(r"SK\s*[-–]?\s*(\d{1,2})\b", metin, re.IGNORECASE)
         if msk and int(msk.group(1)) <= 40:
             sondaj = f"SK-{int(msk.group(1))}"
     der_a, der_b = None, None
@@ -374,6 +374,172 @@ def _ll_pi(kayitlar: list[Kayit], sondaj, der) -> tuple[float | None, float | No
     return ll, pi
 
 
+_SU_ETIKET = re.compile(
+    r"su\s+muhtev\w*[^\n]{0,50}?(\d+[.,]\d+)",
+    re.IGNORECASE,
+)
+_SU_TAM = re.compile(
+    r"su\s+muhtev\w*[^\n]{0,50}?(\d{3,4})(?!\d)",
+    re.IGNORECASE,
+)
+_PRES_DER = re.compile(
+    r"deney\s*der\w*[^\d]{0,40}(\d+[.,]\d+)",
+    re.IGNORECASE,
+)
+
+
+def _ondaliklar(satir: str) -> list[tuple[float, str]]:
+    cikti = []
+    for ham in re.findall(r"\d+[.,]\d+", satir):
+        deger = sayi(ham)
+        if deger is not None:
+            cikti.append((deger, ham))
+    return cikti
+
+
+def _su_deger(ham: str) -> tuple[float, str] | None:
+    """Etiketteki yüzde. Virgülü yutulmuş 2877, 28,77 olur."""
+    deger = sayi(ham)
+    if deger is None:
+        return None
+    neden = "Su muhtevası etiketi."
+    if re.fullmatch(r"\d{3,4}", ham) and deger >= 100:
+        aday = deger / 100.0
+        if 5 <= aday <= 80:
+            return aday, "Ondalık ayracı onarıldı; su muhtevası etiketi."
+        return None
+    if 5 <= deger <= 80:
+        return deger, neden
+    return None
+
+
+def _su_etiket(sayfa: HamSayfa) -> list[Kayit]:
+    if log_mu(sayfa.metin):
+        return []
+    metin = sayfa.metin or ""
+    bulunan = None
+    ham = ""
+    eslesmeler = list(_SU_ETIKET.finditer(metin)) or list(_SU_TAM.finditer(metin))
+    for m in eslesmeler:
+        aday = _su_deger(m.group(1))
+        if aday:
+            bulunan = aday
+            ham = m.group(1)
+            break
+    if not bulunan:
+        return []
+    deger, neden = bulunan
+    sondaj = _sayfa_sondaj(metin)
+    if not sondaj:
+        msk = re.search(r"SK\s*[-–]?\s*(\d{1,2})\b", metin, re.IGNORECASE)
+        if msk and int(msk.group(1)) <= 40:
+            sondaj = f"SK-{int(msk.group(1))}"
+    der_a, der_b = None, None
+    y = yumusat(re.sub(r"(\d)\s*,\s*(\d)", r"\1.\2", metin))
+    mder = re.search(r"derinlik[^\d]{0,20}(\d+[.,]\d+)\s*[-–]\s*(\d+[.,]\d+)", y)
+    if mder:
+        der_a, der_b, _neden, sup = derinlik_oku(f"{mder.group(1)}-{mder.group(2)}")
+        if sup or der_a is None:
+            der_a, der_b = None, None
+    w = Deger("w", deger, "%", sayfa.no, ham, 78, neden=neden)
+    return [Kayit("su", sondaj, der_a, der_b, None, sayfa.no, {"w": w}, sayfa.kaynak)]
+
+
+def _toplu_w(sayfa: HamSayfa) -> list[Kayit]:
+    """Toplu sonuç satırında birim hacimden sonraki ondalık, su muhtevasıdır."""
+    y = yumusat(sayfa.metin or "")
+    if "toplu sonu" not in y:
+        return []
+    cikti = []
+    for satir in (sayfa.metin or "").splitlines():
+        msk = re.search(r"\b(SK)\s*[-–]?\s*(\d{1,2})\b", satir, re.IGNORECASE)
+        mar = re.search(r"(\d+[.,]\d+)\s*[-–]\s*(\d+[.,]?\d*)", satir)
+        if not msk or not mar:
+            continue
+        sondaj = f"SK-{int(msk.group(2))}"
+        der_a, der_b, _n, sup = derinlik_oku(f"{mar.group(1)}-{mar.group(2)}")
+        if sup or der_a is None:
+            der_a, der_b = None, None
+        toks = re.findall(r"\d+[.,]\d+|\d+", satir[mar.end():])
+        if not toks:
+            continue
+        i = 0
+        ilk = sayi(toks[0])
+        if ilk is not None and (
+            (re.search(r"[,.]", toks[0]) and 1.0 <= ilk <= 3.3)
+            or (re.fullmatch(r"\d{3}", toks[0]) and 100 <= ilk <= 280)
+        ):
+            i = 1
+        if i >= len(toks) or not re.search(r"[,.]", toks[i]):
+            continue
+        w = sayi(toks[i])
+        if w is None or not (5 <= w <= 80):
+            continue
+        cikti.append(Kayit(
+            "su", sondaj, der_a, der_b, None, sayfa.no,
+            {"w": Deger("w", w, "%", sayfa.no, toks[i], 72, neden="Toplu sonuç tablosu, su muhtevası sütunu.")},
+            sayfa.kaynak,
+        ))
+    return cikti
+
+
+def _pres_form(sayfa: HamSayfa) -> list[Kayit]:
+    """Fotoğraflı presiyometre formunun sonuç kutusu. Uydurma sayı yazılmaz."""
+    metin = sayfa.metin or ""
+    y = yumusat(metin)
+    if not any(k in y for k in ("elastisite", "modulus", "limit basinc", "limit pressure", "pl*")):
+        return []
+    pl = pln = em = None
+    for satir in metin.splitlines():
+        s = yumusat(satir)
+        sayilar = _ondaliklar(satir)
+        if not sayilar:
+            continue
+        if "pl*" in s or "pl *" in satir.lower() or ("net" in s and "limit" in s):
+            aday = [(d, h) for d, h in sayilar if 0.2 <= d <= 40]
+            if pln is None and aday:
+                pln = aday[-1]
+        elif "elastisite" in s or "modulus" in s or re.search(r"\bem\b", s):
+            aday = [(d, h) for d, h in sayilar if 2 <= d <= 120]
+            if em is None and aday:
+                em = aday[-1]
+        elif ("limit" in s and "pl" in s) or re.search(r"\bpl\b", s):
+            aday = [(d, h) for d, h in sayilar if 0.2 <= d <= 40]
+            if pl is None and aday:
+                pl = aday[-1]
+    if not any((pl, pln, em)):
+        return []
+    sondaj = _sayfa_sondaj(metin)
+    if not sondaj:
+        msk = re.search(r"SK\s*[-–]?\s*(\d{1,2})\b", metin, re.IGNORECASE)
+        if msk and int(msk.group(1)) <= 40:
+            sondaj = f"SK-{int(msk.group(1))}"
+    der = None
+    md = _PRES_DER.search(y)
+    if md:
+        der = sayi(md.group(1))
+        if der is None or not (0.3 <= der <= 80):
+            der = None
+    degerler = {}
+    if pl:
+        d = _deger_yap("plimit", HucreHam(pl[1], 74), "Limit basınç PL (kg/cm²)", sayfa.no)
+        if d:
+            degerler["plimit"] = d
+    if pln:
+        d = _deger_yap("plnet", HucreHam(pln[1], 74), "Net limit basınç PL* (kg/cm²)", sayfa.no)
+        if d:
+            degerler["plnet"] = d
+    if em:
+        d = _deger_yap("emodul", HucreHam(em[1], 74), "Elastisite modülü Em (kg/cm²)", sayfa.no)
+        if d:
+            degerler["emodul"] = d
+    if not degerler or not sondaj or der is None:
+        return []
+    for d in degerler.values():
+        d.neden = ("Presiyometre formu. " + d.neden).strip()
+    return [Kayit("presiyometre", sondaj, der, None, None, sayfa.no, degerler, sayfa.kaynak)]
+
+
 def sayfa_cikar(sayfa: HamSayfa) -> tuple[list[Kayit], list[Taninmayan]]:
     kayitlar: list[Kayit] = []
     taninmayan: list[Taninmayan] = []
@@ -393,6 +559,9 @@ def sayfa_cikar(sayfa: HamSayfa) -> tuple[list[Kayit], list[Taninmayan]]:
             if len(tablo) >= 2 and len(tablo[0]) >= 2 and govde_sayi >= 2:
                 taninmayan.append(Taninmayan(sayfa.no, "Tanınmayan tablo", on or "(başlık yok)"))
     kayitlar.extend(metinden(sayfa))
+    kayitlar.extend(_su_etiket(sayfa))
+    kayitlar.extend(_toplu_w(sayfa))
+    kayitlar.extend(_pres_form(sayfa))
     kayitlar.extend(logdan(sayfa))
     kayitlar.extend(jeofizik_ekle(sayfa, kayitlar))
     kayitlar = _tekillestir(kayitlar)
@@ -420,6 +589,61 @@ def _proje(sayfalar: list[HamSayfa]) -> dict:
     return proje
 
 
+def _form_mu(k: Kayit) -> bool:
+    return any(str(d.neden).startswith("Presiyometre formu") for d in k.degerler.values())
+
+
+def _pres_formu_tabloyla(kayitlar: list[Kayit]) -> None:
+    """Fotoğraf hücresi dağınıkssa, aynı kuyu ve derinlikteki tablo satırı kullanılır."""
+    referans: dict[tuple, dict[str, list]] = {}
+    for k in kayitlar:
+        if k.deney != "presiyometre" or _form_mu(k) or not k.sondaj or k.derinlik_m is None:
+            continue
+        ana = (k.sondaj, round(float(k.derinlik_m), 2))
+        for alan in ("emodul", "plimit", "plnet"):
+            d = k.degerler.get(alan)
+            if d is None or isinstance(d.deger, str) or d.deger is None:
+                continue
+            referans.setdefault(ana, {}).setdefault(alan, []).append(d)
+    for k in kayitlar:
+        if k.deney != "presiyometre" or not _form_mu(k) or not k.sondaj or k.derinlik_m is None:
+            continue
+        ref = referans.get((k.sondaj, round(float(k.derinlik_m), 2)))
+        if not ref:
+            continue
+        for alan, adaylar in ref.items():
+            tablo = adaylar[0]
+            d = k.degerler.get(alan)
+            yakin = d is not None and not isinstance(d.deger, str) and d.deger is not None and abs(float(d.deger) - float(tablo.deger)) <= max(1.0, abs(float(tablo.deger)) * 0.03)
+            if yakin:
+                continue
+            notu = f"Fotoğraf hücresi net okunamadı; s.{tablo.sayfa} tablosundaki aynı kuyu ve derinlik."
+            k.degerler[alan] = Deger(
+                alan, tablo.deger, tablo.birim, k.sayfa, tablo.ham, 72, False,
+                "Presiyometre formu. " + notu,
+            )
+
+
+def _devam_sondaj(sayfalar: list[HamSayfa], kayitlar: list[Kayit]) -> None:
+    """Logun arka sayfasında sondaj no yoksa, önceki logun kuyusu yazılır."""
+    from verisonuc.log_spt import baslik_oku
+
+    onceki = None
+    for s in sayfalar:
+        if not (log_mu(s.metin) or s.sinif == "sondaj_log"):
+            onceki = None
+            continue
+        no = baslik_oku(s.metin).get("sondaj")
+        if no:
+            onceki = no
+            continue
+        if not onceki:
+            continue
+        for k in kayitlar:
+            if k.sayfa == s.no and not k.sondaj and k.deney in {"spt", "zemin"}:
+                k.sondaj = onceki
+
+
 def rapor_kur(sayfalar: list[HamSayfa], dosya: str, sayfa_sayisi: int, ilk: int, son: int, motor: str) -> Rapor:
     kayitlar: list[Kayit] = []
     taninmayan: list[Taninmayan] = []
@@ -427,6 +651,8 @@ def rapor_kur(sayfalar: list[HamSayfa], dosya: str, sayfa_sayisi: int, ilk: int,
         k, t = sayfa_cikar(s)
         kayitlar.extend(k)
         taninmayan.extend(t)
+    _devam_sondaj(sayfalar, kayitlar)
+    _pres_formu_tabloyla(kayitlar)
     n60_ekle(kayitlar)
     return Rapor(
         dosya=dosya,

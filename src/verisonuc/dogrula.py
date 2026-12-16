@@ -154,9 +154,19 @@ def dogrula_aralik(kayit: Kayit) -> None:
             )
 
 
+def dogrula_w_olasilik(kayit: Kayit) -> None:
+    """1–3 arası değer birim hacim ağırlığıdır; su muhtevası diye kullanılmaz."""
+    w = kayit.degerler.get("w")
+    if w is None or isinstance(w.deger, str) or w.deger is None:
+        return
+    if 0.4 <= float(w.deger) <= 4.5:
+        _isaret(w, "Birim hacim ağırlığı mertebesinde; su muhtevası olarak kullanılmadı.", 40)
+
+
 def dogrula_kayit(kayit: Kayit, ll: float | None = None, pi: float | None = None) -> None:
     if kayit.deney == "su":
         dogrula_su(kayit)
+        dogrula_w_olasilik(kayit)
     if kayit.deney == "atterberg":
         dogrula_atterberg(kayit)
     if kayit.deney == "elek":

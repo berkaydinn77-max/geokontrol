@@ -174,7 +174,8 @@ def norm_sondaj(metin: str | None) -> str | None:
         return f"{m.group(1)}-{int(m.group(2))}"
     if re.fullmatch(r"[A-Z]{1,4}-?\d{1,3}", s):
         m2 = re.fullmatch(r"([A-Z]{1,4})-?(\d{1,3})", s)
-        if m2:
+        # 'Sondaj No' başlığındaki No, kuyu adı değildir.
+        if m2 and m2.group(1) not in {"NO", "SAYFA", "TABLO", "SEKIL"}:
             return f"{m2.group(1)}-{int(m2.group(2))}"
     if re.match(r"SK-?[LI](?:[^0-9]|$)", s):
         return "SK-1"

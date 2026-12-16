@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -189,6 +190,127 @@ def _spt_seridi(img: Image.Image, motor: str) -> str:
     return "\n".join(s for s in metin.splitlines() if "50/" in s or "50 /" in s)
 
 
+def _ocr_yazi(img: Image.Image, psm: int) -> str:
+    from verisonuc.ocr_motor import OCR_SURE, tessdata_dizini, tesseract_durum, tesseract_exe
+
+    exe = tesseract_exe()
+    if not exe:
+        return ""
+    try:
+        import pytesseract
+    except Exception:
+        return ""
+    pytesseract.pytesseract.tesseract_cmd = exe
+    durum, _metin = tesseract_durum()
+    lang = "tur+eng" if durum == "hazir" else "eng"
+    ek = ""
+    tess = tessdata_dizini(exe)
+    if tess is not None:
+        ek = f' --tessdata-dir "{tess}"'
+    try:
+        return pytesseract.image_to_string(
+            img, lang=lang, config=f"--psm {psm}{ek}", timeout=OCR_SURE,
+        ) or ""
+    except Exception:
+        return ""
+
+
+def _sayfa_resmi(page, zoom: float) -> Image.Image:
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+    return Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+
+
+def _esik(img: Image.Image, t: int = 160) -> Image.Image:
+    from PIL import ImageOps
+
+    gri = ImageOps.autocontrast(img.convert("L"))
+    return gri.point(lambda p, esik=t: 0 if p < esik else 255)
+
+
+def _serit_metin(kutu: Image.Image, n: int = 7) -> list[str]:
+    kw, kh = kutu.size
+    cikti = []
+    for i in range(n):
+        serit = kutu.crop((0, max(0, int(kh * i / n) - 3), kw, min(kh, int(kh * (i + 1) / n) + 8)))
+        satir = " ".join(_ocr_yazi(serit, 7).split())
+        if satir and any(c.isdigit() for c in satir):
+            cikti.append(satir)
+    return cikti
+
+
+def _pres_kutu(page) -> str:
+    """Fotoğraftaki sonuç kutusu. Tam sayfa okuması PL ve Em'i kaçırıyor."""
+    from PIL import ImageOps
+
+    from verisonuc.birimler import yumusat
+
+    try:
+        img = _sayfa_resmi(page, 3.5)
+    except Exception:
+        return ""
+    w, h = img.size
+    parca = []
+    ust = _esik(img.crop((int(w * 0.02), int(h * 0.06), int(w * 0.98), int(h * 0.32))))
+    baslik = _ocr_yazi(ust, 6).strip()
+    if baslik:
+        parca.append(baslik)
+    kutu = img.crop((int(w * 0.46), int(h * 0.58), int(w * 0.98), int(h * 0.82)))
+    gri = ImageOps.autocontrast(kutu.convert("L"))
+    parca.extend(_serit_metin(gri))
+    for satir in _serit_metin(_esik(kutu)):
+        y = yumusat(satir)
+        if "pl" in y and "elastisite" not in y and re.search(r"\d+[.,]\d+", satir):
+            parca.append(satir)
+    metin = "\n".join(parca)
+    y = yumusat(metin)
+    if not any(k in y for k in ("pl", "elastisite", "em", "sk-")):
+        return ""
+    return metin
+
+
+def _su_kutu(page) -> str:
+    """Atterberg formunun sol tablosu. Su muhtevası satırı tam sayfada kayboluyor."""
+    from PIL import ImageOps
+
+    try:
+        img = _sayfa_resmi(page, 2.6).convert("L")
+        img = ImageOps.autocontrast(img)
+    except Exception:
+        return ""
+    w, h = img.size
+    sol = img.crop((int(w * 0.03), int(h * 0.10), int(w * 0.62), int(h * 0.58)))
+    from verisonuc.birimler import yumusat
+
+    satirlar = []
+    for satir in _ocr_yazi(sol, 6).splitlines():
+        y = yumusat(satir)
+        if any(k in y for k in ("muhtev", "sondaj", "derinlik", "sk-")):
+            satirlar.append(satir.strip())
+    return "\n".join(s for s in satirlar if s)
+
+
+def _form_ek(page, metin: str) -> str:
+    from verisonuc.birimler import yumusat
+
+    # Virgül, yumusat'ta düşer; 32,64 var mı diye bakmadan önce noktaya çevrilir.
+    ham = re.sub(r"(\d)\s*,\s*(\d)", r"\1.\2", metin or "")
+    y = yumusat(ham)
+    ek = []
+    pres = ("presiyometre" in y or "pressuremeter" in y) and (
+        "deney der" in y or "test depth" in y or "deney raporu" in y
+    )
+    if pres and not re.search(r"(?:elastisite|em\s*\(?\s*kg).{0,40}\d+[.,]\d+", y):
+        kutu = _pres_kutu(page)
+        if kutu:
+            ek.append(kutu)
+    form = ("atterberg" in y or "likit limit" in y) and "plastik limit" in y
+    if form and not re.search(r"su\s+muhtev\w*.{0,40}\d+[.,]\d+", y):
+        kutu = _su_kutu(page)
+        if kutu:
+            ek.append(kutu)
+    return "\n".join(ek)
+
+
 def _kelime_metni(kelimeler: list[Kelime]) -> str:
     if not kelimeler:
         return ""
@@ -226,6 +348,10 @@ def _isle_sayfa(yol: str, no: int, motor: str, karma: str | None, onbellek_acik:
                 from verisonuc.log_spt import log_mu
                 if log_mu(metin_o):
                     ek = _spt_seridi(_goruntu(doc, page), motor)
+                    if ek:
+                        metin_o = metin_o + "\n" + ek
+                if motor == "tesseract":
+                    ek = _form_ek(page, metin_o)
                     if ek:
                         metin_o = metin_o + "\n" + ek
             if zaman:
