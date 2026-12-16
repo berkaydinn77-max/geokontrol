@@ -181,6 +181,36 @@ def test_sayfa35_sikilik_lejanti_kuyu_boyu_olmaz():
     assert alt > -30
 
 
+def test_ozet_soguk_sayfa35_kirik_derinlik_kuyu_boyu_olmaz():
+    """Gerçek ozet_soguk satırları. Not «Sayısal seviye yok.» kırığı gizlemez."""
+    kayitlar = [
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 3.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "FA 3", "birim": "", "guven": 28.0, "supheli": True, "isaret": "?", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 5.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "g İni", "birim": "", "guven": 29.0, "supheli": True, "isaret": "?", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 7.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "i i ; i 7", "birim": "", "guven": 41.0, "supheli": True, "isaret": "?", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 0.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "N 04 Çok Gevşek", "birim": "", "guven": 80, "supheli": False, "isaret": "", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 10.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "N 5-10 Gevşek", "birim": "", "guven": 80, "supheli": False, "isaret": "", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 20.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "N 11-30 Orta Sıkı", "birim": "", "guven": 80, "supheli": False, "isaret": "", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 35.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "N 31-50 Sıkı", "birim": "", "guven": 80, "supheli": False, "isaret": "", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 25.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "\" Az Ayrışmış", "birim": "", "guven": 36.0, "supheli": True, "isaret": "?", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 50.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "a Orta Ayrışmış", "birim": "", "guven": 38.0, "supheli": True, "isaret": "?", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 75.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "Vv Çok Ayrışmış", "birim": "", "guven": 72.0, "supheli": False, "isaret": "", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "sondaj_liste", "sondaj": "SK-2", "derinlik_m": 90.0, "derinlik_bit_m": None, "numune": None, "sayfa": 35, "degerler": {"yass": {"deger": "v Tamamen Ayrışmış", "birim": "", "guven": 75.0, "supheli": False, "isaret": "", "sayfa": 35, "neden": "Sayısal seviye yok."}}},
+        {"deney": "presiyometre", "sondaj": "SK-3", "derinlik_m": 21.0, "derinlik_bit_m": None, "numune": None, "sayfa": 160, "degerler": {"plimit": {"deger": 600.16698, "birim": "kPa", "guven": 95.0, "supheli": False, "isaret": "", "sayfa": 160, "neden": "kg/cm² → kPa (×98,0665)"}}},
+    ]
+    saha = saha_sonuctan({"kayitlar": kayitlar})
+    sk2 = next(s for s in saha.sondajlar if s.no == "SK-2")
+    sk3 = next(s for s in saha.sondajlar if s.no == "SK-3")
+    assert sk2.derinlik_m is None
+    assert sk3.derinlik_m == 21
+    neden = " ".join(sk2.notlar)
+    assert "Derinlik 7 m okuma parçası" in neden
+    assert "Derinlik 3 m okuma parçası" in neden
+    assert "Derinlik 5 m okuma parçası" in neden
+    sahne = sahne_hazirla(saha, Secenek(), n=8)
+    assert sahne.konum["SK-2"].derinlik == 0
+    assert sahne.konum["SK-3"].derinlik == 21
+
+
 def test_guven_ekrandaki_sayinin_guvenidir():
     from zeminprofil3d.gui import _hucre_bayrak
     from zeminprofil3d.metin import tr_sayi

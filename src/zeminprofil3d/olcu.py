@@ -100,15 +100,24 @@ def parca_mi(metin: str) -> bool:
     return False
 
 
+def _sayisal_notu(metin: str) -> bool:
+    """«Sayısal seviye yok.» hücrenin sayı olmadığını söyler; gerçek metin sayılmaz."""
+    k = katla(metin)
+    return "sayisalseviyeyok" in k
+
+
 def satir_parca(metinler) -> bool:
-    """Satırda kırık var ve gerçek zemin/deney kelimesi yoksa derinlik kullanılmaz."""
+    """Satırda kırık var ve gerçek zemin/deney kelimesi yoksa derinlik kullanılmaz.
+
+    «Sayısal seviye yok.» dört harfli bir kelime diye kırığı gizlemez.
+    """
     parca = False
     gercek = False
     for ham in metinler:
         if ham is None:
             continue
         s = str(ham).strip()
-        if not s:
+        if not s or _sayisal_notu(s):
             continue
         if parca_mi(s):
             parca = True

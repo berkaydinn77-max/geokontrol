@@ -119,6 +119,8 @@ def saha_sonuctan(sonuc) -> Saha:
         return sonuc
     if _kayitlari_var(sonuc):
         saha = _rapordan(sonuc)
+    elif _json_rapor_mu(sonuc):
+        saha = _rapordan(_json_rapor(sonuc))
     elif isinstance(sonuc, dict):
         saha = _sozlukten(sonuc)
     elif _tablo_mu(sonuc):
@@ -431,3 +433,34 @@ class _BasitRapor:
     def __init__(self, kayitlar):
         self.kayitlar = kayitlar
         self.proje = {}
+
+
+def _json_rapor_mu(sonuc) -> bool:
+    """VeriSonuç'un kaydettiği rapor: kayitlar listesi, her kayıtta deney ve degerler."""
+    if not isinstance(sonuc, dict):
+        return False
+    kayitlar = sonuc.get("kayitlar")
+    if not isinstance(kayitlar, list) or not kayitlar or not isinstance(kayitlar[0], dict):
+        return False
+    ilk = kayitlar[0]
+    return "deney" in ilk and "degerler" in ilk
+
+
+def _json_rapor(veri: dict) -> _BasitRapor:
+    kayitlar = []
+    for ham in veri.get("kayitlar") or []:
+        if not isinstance(ham, dict):
+            continue
+        kayit = _BasitKayit(
+            deney=ham.get("deney"),
+            sondaj=ham.get("sondaj"),
+            derinlik_m=ham.get("derinlik_m"),
+            derinlik_bit_m=ham.get("derinlik_bit_m"),
+            numune=ham.get("numune"),
+            sayfa=ham.get("sayfa") or 0,
+        )
+        kayit.degerler = ham.get("degerler") or {}
+        kayitlar.append(kayit)
+    rapor = _BasitRapor(kayitlar)
+    rapor.proje = veri.get("proje") if isinstance(veri.get("proje"), dict) else {}
+    return rapor
