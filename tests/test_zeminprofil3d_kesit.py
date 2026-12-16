@@ -34,6 +34,51 @@ def test_spt_n_yazisi_reddi_sayiya_cevirmez():
     assert spt_n_yazisi(bos) is None
 
 
+def test_ret_evet_50_bolu_2_olur():
+    """veri_raporu_2 s.34 SK-2 1,50 m: ret «evet», darbe 50, ilerleme 2 cm."""
+    from verisonuc.modeller import Deger, Kayit, Rapor
+
+    from zeminprofil3d.bellek import saha_sonuctan
+
+    def deger(alan, sayi, neden="", supheli=False, guven=90):
+        return Deger(alan, sayi, "", 34, str(sayi), guven, supheli, neden)
+
+    kayit = Kayit(
+        "spt", "SK-2", 1.5, None, "SPT-1", 34,
+        {
+            "n15_1": deger("n15_1", 10),
+            "ret": deger("ret", "evet", "İlerleme tamamlanmadan ret."),
+            "ret_darbe": deger("ret_darbe", 50),
+            "ret_cm": deger("ret_cm", 2),
+            "n60": deger("n60", 1.5),
+            "n_esdeger": deger("n_esdeger", 750, "Türetilmiş eşdeğer N. Ölçülen N değildir.", True, 80),
+        },
+        "ocr",
+    )
+    diger = [
+        Kayit("spt", "SK-2", 3.0, None, None, 34, {"n15_1": deger("n15_1", 1), "n15_2": deger("n15_2", 1), "n15_3": deger("n15_3", 1), "n": deger("n", 2)}, "ocr"),
+        Kayit("spt", "SK-2", 4.5, None, None, 34, {"n": deger("n", 14)}, "ocr"),
+        Kayit("spt", "SK-2", 6.0, None, None, 34, {"n": deger("n", 27)}, "ocr"),
+    ]
+    rapor = Rapor("veri_raporu_2", 224, 1, 224, {}, [kayit, *diger], [], [], [], "tesseract")
+    saha = saha_sonuctan(rapor)
+    saha.sondajlar = [
+        Sondaj("SK-1", y_dogu=0, x_kuzey=0, kot_m=10, derinlik_m=21),
+        Sondaj("SK-2", y_dogu=15, x_kuzey=0, kot_m=10, derinlik_m=21),
+    ]
+    ret = next(d for d in saha.deneyler if d.sondaj == "SK-2" and d.derinlik_m == 1.5)
+    assert spt_n_yazisi(ret)[0] == "50/2"
+    sahne = sahne_hazirla(saha, Secenek(), n=6)
+    fig = Figure()
+    bilgi = kesit_ciz(fig, sahne, ["SK-1", "SK-2"], Secenek())
+    yazilar = [t.get_text() for t in fig.axes[0].texts]
+    assert "50/2" in yazilar
+    assert "evet" not in yazilar
+    assert "750" not in yazilar
+    assert "2" in yazilar and "14" in yazilar and "27" in yazilar
+    assert all("1,5" not in y and "11,9" not in y for y in yazilar)
+
+
 def test_kesit_tabaka_ve_spt_kuyuda_kalir():
     sahne = sahne_hazirla(_saha(), Secenek(), n=6)
     fig = Figure()

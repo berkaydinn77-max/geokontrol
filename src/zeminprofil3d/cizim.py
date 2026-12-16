@@ -127,27 +127,76 @@ def plan_ciz(fig: Figure, sahne: Sahne, secenek: Secenek) -> list[Bilgi]:
     return bilgi
 
 
-def spt_n_yazisi(deney) -> tuple[str, bool] | None:
-    """Logdaki SPT-N veya red yazısı. N yoksa sayı üretilmez."""
+def _spt_kat(ad: str) -> str:
     from zeminprofil3d.metin import katla
 
+    return katla(ad)
+
+
+def _spt_tam(deger) -> str | None:
+    from zeminprofil3d.metin import sayi
+
+    n = sayi(deger)
+    if n is None:
+        return None
+    if abs(n - round(n)) < 1e-6:
+        return str(int(round(n)))
+    return tr_sayi(n, 1)
+
+
+def spt_n_yazisi(deney) -> tuple[str, bool] | None:
+    """Logdaki SPT-N veya ret. Ret, darbe ve ilerlemeden 50/2 olur; N üretilmez."""
     if deney.tur != "SPT" or not deney.cizilir:
         return None
-    for ad, deger in deney.parametreler.items():
-        if deger in (None, "") or katla(ad) not in {"n", "sptn"}:
+    alan = {
+        _spt_kat(ad): (ad, deger)
+        for ad, deger in deney.parametreler.items()
+        if deger not in (None, "")
+    }
+    if any(k in {"red", "ret", "refusal", "nred"} for k in alan):
+        return _ret_yazisi(deney, alan)
+    for kod in ("n", "sptn"):
+        if kod not in alan:
             continue
+        ad, deger = alan[kod]
         supheli = ad in deney.supheli_alanlar
-        if isinstance(deger, (int, float)):
-            metin = tr_sayi(deger, 0)
-        else:
-            metin = str(deger).strip()
+        metin = _spt_tam(deger) or str(deger).strip()
         if supheli:
             metin = "? " + metin
         return metin, supheli
-    for ad, deger in deney.parametreler.items():
-        if deger in (None, "") or katla(ad) not in {"red", "ret", "refusal"}:
-            continue
-        return str(deger).strip(), True
+    return None
+
+
+def _ret_yazisi(deney, alan: dict) -> tuple[str, bool]:
+    """«evet» yazılmaz. 50 ve 2 cm kayıtlıysa logdaki 50/2 kurulur."""
+    darbe = _alan_deger(alan, ("retdarbe", "retdarbesi"))
+    cm = _alan_deger(alan, ("retcm", "retilerleme", "retilerlemesi"))
+    supheli = False
+    for cift in (darbe, cm):
+        if cift and cift[0] in deney.supheli_alanlar:
+            supheli = True
+    d_sayi = _spt_tam(darbe[1]) if darbe else None
+    c_sayi = _spt_tam(cm[1]) if cm else None
+    if d_sayi and c_sayi:
+        return f"{d_sayi}/{c_sayi}", supheli
+    if d_sayi:
+        return f"{d_sayi}/?", True
+    if c_sayi:
+        return f"?/{c_sayi}", True
+    hazir = None
+    for kod in ("red", "ret", "refusal", "nred"):
+        if kod in alan:
+            hazir = str(alan[kod][1]).strip()
+            break
+    if hazir and "/" in hazir and hazir.lower() not in {"evet", "hayir", "hayır"}:
+        return hazir, True
+    return "R", True
+
+
+def _alan_deger(alan: dict, kodlar: tuple[str, ...]):
+    for kod in kodlar:
+        if kod in alan:
+            return alan[kod]
     return None
 
 
