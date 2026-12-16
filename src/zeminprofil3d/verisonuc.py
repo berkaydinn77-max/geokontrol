@@ -124,7 +124,10 @@ def workbook_oku(wb: Workbook) -> Saha:
         elif tur in {"ozet", "proje", "bilinmeyen"}:
             _proje_satirlari(ws, saha)
     saha.sondajlar = list(sondajlar.values())
-    saha.jeofizik = [h for h in hatlar.values() if h.noktalar or h.seviyeler]
+    saha.jeofizik = [h for h in hatlar.values() if h.noktalar or h.seviyeler or h.etiketler]
+    from zeminprofil3d.olcu import olculeri_denetle
+
+    olculeri_denetle(saha)
     if not saha.sondajlar:
         raise VeriHatasi(
             "Dosyada sondaj satırı yok.\n\n"
@@ -585,17 +588,20 @@ def verisonuc_oku(wb: Workbook) -> Saha:
                 deney_turu = _uc_eksen_turu(tur, hucre) if tur == "UC_EKSENLI" else tur
                 _deney_satiri(saha, sondajlar, deney_turu, hucre)
     _sinif_doldur(saha, sinif_satirlari)
-    _derinlik_tamamla(sondajlar, saha.deneyler)
     saha.sondajlar = list(sondajlar.values())
     _uzun_vs_at(hat)
-    if hat.seviyeler:
+    if hat.seviyeler or hat.etiketler:
         saha.jeofizik.append(hat)
-    if elektrik.seviyeler:
+    if elektrik.seviyeler or elektrik.etiketler:
         saha.jeofizik.append(elektrik)
     if not saha.sondajlar:
         raise VeriHatasi("VeriSonuç dosyasında sondaj satırı yok.")
     saha.sondaj_sayfasi = "Sondajlar" if "Sondajlar" in wb.sheetnames else ""
+    from zeminprofil3d.olcu import olculeri_denetle, yerel_basligi_duzelt
+
+    olculeri_denetle(saha)
     saha.uyarilar.extend(eksikleri_yerlestir(saha.sondajlar))
+    yerel_basligi_duzelt(saha)
     return saha
 
 
@@ -693,14 +699,62 @@ def _yx_ayir(y_deger, x_deger) -> tuple[float | None, float | None, str]:
     return y, x, ""
 
 
+def _parca(oge) -> tuple:
+    """(ad, değer, birim, şüpheli, not, güven). 5 veya 6 elemanlı satır."""
+    ad = oge[0]
+    deger = oge[1] if len(oge) > 1 else None
+    birim = oge[2] if len(oge) > 2 else None
+    isaret = oge[3] if len(oge) > 3 else None
+    not_ = oge[4] if len(oge) > 4 else None
+    guven = oge[5] if len(oge) > 5 else None
+    if isinstance(guven, str):
+        guven = sayi(guven)
+    if isinstance(isaret, (int, float)) and not isinstance(isaret, bool) and guven is None:
+        guven = float(isaret)
+        isaret = ""
+    supheli = str(isaret or "").strip() in {"?", "evet"}
+    if isinstance(guven, (int, float)) and not isinstance(guven, bool) and float(guven) < 70:
+        supheli = True
+        guven = float(guven)
+    elif isinstance(guven, (int, float)) and not isinstance(guven, bool):
+        guven = float(guven)
+    else:
+        guven = None
+    metin = "" if not_ in (None, "") else str(not_).strip()
+    return ad, deger, birim, supheli, metin, guven
+
+
+_SONDAJ_ALAN = {
+    "ym": "Y",
+    "y": "Y",
+    "koordinaty": "Y",
+    "xm": "X",
+    "x": "X",
+    "koordinatx": "X",
+    "kotm": "Kot",
+    "kot": "Kot",
+    "yassm": "YASS",
+    "yass": "YASS",
+    "derinlikm": "Derinlik",
+    "derinlik": "Derinlik",
+}
+
+
 def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
+    from zeminprofil3d.olcu import isaretle
+
     no = _sondaj_no(alan)
     if no == "Atanmamış":
         return
     s = _sondaj_al(havuz, no)
     y_ham = x_ham = kot = None
-    for ad, deger, _b, _i, not_ in alan["_param"]:
+    for oge in alan["_param"]:
+        ad, deger, _b, supheli, not_, guven = _parca(oge)
         k = katla(ad)
+        alan_adi = _SONDAJ_ALAN.get(k, "")
+        if supheli and alan_adi:
+            metin = not_ or f"{alan_adi} şüpheli."
+            isaretle(s, alan_adi, metin, guven)
         if k in {"ym", "y", "koordinaty"}:
             y_ham = deger
         elif k in {"xm", "x", "koordinatx"}:
@@ -713,8 +767,14 @@ def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
                 s.not_ = (s.not_ + " " if s.not_ else "") + f"YASS: {deger}"
             elif s.yass_m is None:
                 s.yass_m = sayisal
-            if not_ and sayisal is None:
+            if not_ and sayisal is None and not_:
                 s.not_ = (s.not_ + " " if s.not_ else "") + str(not_)
+        elif k in {"derinlikm", "derinlik"}:
+            der_param = sayi(deger)
+            if der_param is not None:
+                s.derinlik_adaylari.append(float(der_param))
+        elif k in {"koordinatsistemi", "sistem", "datum"} and deger not in (None, "") and not s.koordinat_sistemi:
+            s.koordinat_sistemi = str(deger).strip()
     dogu, kuzey, eksen = _yx_ayir(y_ham, x_ham)
     if s.y_dogu is None:
         s.y_dogu = dogu
@@ -729,8 +789,8 @@ def _sondaj_satiri(havuz, alan, saha: Saha) -> None:
     if s.kot_m is None:
         s.kot_m = kot
     der = sayi(alan.get("derinlikm"))
-    if der is not None and (s.derinlik_m is None or der > s.derinlik_m):
-        s.derinlik_m = der
+    if der is not None:
+        s.derinlik_adaylari.append(float(der))
     if not s.koordinat_sistemi and dogu is not None:
         s.koordinat_sistemi = "ITRF96_TM3" if abs(dogu) > 10000 or abs(kuzey or 0) > 10000 else "lokal"
 
@@ -739,17 +799,29 @@ def _tabaka_satiri(saha: Saha, havuz, alan: dict) -> None:
     from zeminprofil3d.schema import Tabaka
 
     no = _sondaj_no(alan)
-    ust, alt = sayi(alan.get("ustm")), sayi(alan.get("altm"))
+    ust = sayi(alan.get("ustm"))
+    alt = sayi(alan.get("altm"))
+    if ust is None:
+        ust = sayi(alan.get("derinlikm"))
+    if alt is None:
+        alt = sayi(alan.get("derinlikbitism"))
     if no == "Atanmamış" or ust is None or alt is None or alt <= ust:
         return
     tanim = sinif = ""
-    for ad, deger, _b, _i, _n in alan["_param"]:
+    notlar = []
+    supheli = False
+    for oge in alan["_param"]:
+        ad, deger, _b, bayrak, not_, _guven = _parca(oge)
         k = katla(ad)
         if k in {"zemintanimi", "tanim"} and deger not in (None, ""):
             tanim = str(deger).strip()
         elif k == "uscs" and deger not in (None, ""):
             sinif = str(deger).strip()
-    saha.tabakalar.append(Tabaka(no, ust, alt, tanim, sinif))
+        if bayrak:
+            supheli = True
+            if not_ and not_ not in notlar:
+                notlar.append(not_)
+    saha.tabakalar.append(Tabaka(no, ust, alt, tanim, sinif, supheli=supheli, not_=" ".join(notlar)))
     _sondaj_al(havuz, no)
 
 
@@ -765,15 +837,19 @@ def _deney_satiri(saha: Saha, havuz, tur: str, alan: dict) -> None:
     parametre: dict = {}
     supheli_alan: list[str] = []
     notlar: list[str] = []
-    for ad, deger, _birim, isaret, not_ in alan["_param"]:
+    guvenler: dict[str, float] = {}
+    for oge in alan["_param"]:
+        ad, deger, _birim, supheli, not_, guven = _parca(oge)
         if deger in (None, ""):
             continue
         sayisal = sayi(deger)
         parametre[ad] = sayisal if sayisal is not None else str(deger).strip()
-        if str(isaret or "").strip() == "?":
+        if supheli:
             supheli_alan.append(ad)
-        if not_ not in (None, "") and str(not_) not in notlar:
-            notlar.append(str(not_).strip())
+        if guven is not None:
+            guvenler[ad] = guven
+        if not_ and not_ not in notlar:
+            notlar.append(not_)
     if not parametre and tur != "SINIF":
         return
     saha.deneyler.append(Deney(
@@ -788,6 +864,7 @@ def _deney_satiri(saha: Saha, havuz, tur: str, alan: dict) -> None:
         supheli=bool(supheli_alan),
         supheli_alanlar=supheli_alan,
         notlar=notlar,
+        guven=guvenler,
     ))
     _sondaj_al(havuz, no)
 
@@ -818,20 +895,23 @@ def _kaya_satirlari(saha: Saha, havuz, alan: dict) -> None:
         "NOKTA_YUKLEME": {"is50"},
     }
     ad_kat = []
-    for ad, deger, _b, isaret, not_ in alan["_param"]:
+    for oge in alan["_param"]:
+        ad, deger, _b, supheli, not_, guven = _parca(oge)
         if deger in (None, ""):
             continue
-        ad_kat.append((ad, katla(ad), deger, isaret, not_))
+        ad_kat.append((ad, katla(ad), deger, "?" if supheli else "", not_, guven))
     uretildi = False
     for tur, anahtarlar in parcalar.items():
-        parametre, supheli, notlar = {}, [], []
-        for ad, k, deger, isaret, not_ in ad_kat:
+        parametre, supheli, notlar, guvenler = {}, [], [], {}
+        for ad, k, deger, isaret, not_, guven in ad_kat:
             if k not in anahtarlar:
                 continue
             sayisal = sayi(deger)
             parametre[ad] = sayisal if sayisal is not None else str(deger).strip()
             if str(isaret or "").strip() == "?":
                 supheli.append(ad)
+            if guven is not None:
+                guvenler[ad] = guven
             if not_ not in (None, "") and str(not_) not in notlar:
                 notlar.append(str(not_).strip())
         if not parametre:
@@ -839,7 +919,7 @@ def _kaya_satirlari(saha: Saha, havuz, alan: dict) -> None:
         saha.deneyler.append(Deney(
             sondaj=no, tur=tur, derinlik_m=der, ust_m=der, alt_m=bit,
             parametreler=parametre, sayfa=str(alan.get("sayfa") or ""),
-            supheli=bool(supheli), supheli_alanlar=supheli, notlar=notlar,
+            supheli=bool(supheli), supheli_alanlar=supheli, notlar=notlar, guven=guvenler,
         ))
         uretildi = True
     if uretildi:
@@ -847,29 +927,62 @@ def _kaya_satirlari(saha: Saha, havuz, alan: dict) -> None:
 
 
 def _jeofizik_satiri(hat, elektrik, alan: dict) -> None:
-    from zeminprofil3d.schema import JeofizikSeviye
+    from zeminprofil3d.schema import JeofizikEtiket, JeofizikSeviye
 
     ust = sayi(alan.get("derinlikm"))
     alt = sayi(alan.get("derinlikbitism"))
-    vs = vp = rho = vs30 = None
-    for ad, deger, _b, _i, _n in alan["_param"]:
+    vs = vp = rho = None
+    bayrak: dict[str, tuple] = {}
+    for oge in alan["_param"]:
+        ad, deger, _b, supheli, not_, guven = _parca(oge)
         k = katla(ad)
+        sayisal = sayi(deger)
+        if sayisal is None:
+            continue
+        if k == "vs30":
+            # Vs30 hiç katman olmaz. Derinliği olsa da etiket olarak durur.
+            hat.etiketler.append(JeofizikEtiket(
+                hat.ad, "Vs30", float(sayisal), supheli, guven, not_, str(alan.get("sayfa") or ""),
+            ))
+            continue
+        if k == "vs" and ust is None and alt is None:
+            hat.etiketler.append(JeofizikEtiket(
+                hat.ad, "Vs", float(sayisal), supheli, guven, not_, str(alan.get("sayfa") or ""),
+            ))
+            continue
         if k == "vs":
-            vs = sayi(deger)
+            vs = sayisal
+            bayrak["Vs"] = (supheli, guven, not_)
         elif k == "vp":
-            vp = sayi(deger)
+            vp = sayisal
+            bayrak["Vp"] = (supheli, guven, not_)
         elif "ozdirenc" in k:
-            rho = sayi(deger)
-        elif k == "vs30":
-            vs30 = sayi(deger)
-    if vs is None and vs30 is not None and ust is None:
-        ust, alt, vs = 0.0, 30.0, vs30
-    if ust is None or alt is None or alt <= ust:
-        return
+            rho = sayisal
+            bayrak["Özdirenç"] = (supheli, guven, not_)
     if vs is None and vp is None and rho is None:
         return
+    if ust is None or alt is None or alt <= ust:
+        for ad, (supheli, guven, not_) in bayrak.items():
+            deger = {"Vs": vs, "Vp": vp, "Özdirenç": rho}.get(ad)
+            if deger is None:
+                continue
+            hat.etiketler.append(JeofizikEtiket(
+                hat.ad, ad, float(deger), supheli, guven, not_ or "Derinlik aralığı yok.", str(alan.get("sayfa") or ""),
+            ))
+        return
     hedef = elektrik if rho is not None and vs is None and vp is None else hat
-    hedef.seviyeler.append(JeofizikSeviye(hedef.ad, float(ust), float(alt), None, vs, vp, rho))
+    seviye = JeofizikSeviye(hedef.ad, float(ust), float(alt), None, vs, vp, rho)
+    for ad, (supheli, guven, not_) in bayrak.items():
+        if not supheli and guven is None and not not_:
+            continue
+        if supheli:
+            seviye.supheli = True
+            seviye.supheli_alanlar.append(ad)
+        if guven is not None:
+            seviye.guven[ad] = guven
+        if not_ and not_ not in seviye.notlar:
+            seviye.notlar.append(not_)
+    hedef.seviyeler.append(seviye)
 
 
 def _uzun_vs_at(hat) -> None:
@@ -891,7 +1004,8 @@ def _sinif_doldur(saha: Saha, satirlar: list[dict]) -> None:
         no = _sondaj_no(alan)
         ust, alt = sayi(alan.get("derinlikm")), sayi(alan.get("derinlikbitism"))
         uscs = ""
-        for ad, deger, _b, _i, _n in alan["_param"]:
+        for oge in alan["_param"]:
+            ad, deger, *_kalan = oge
             if katla(ad) == "uscs" and deger not in (None, ""):
                 uscs = str(deger).strip()
         if not uscs or ust is None or alt is None:
@@ -902,18 +1016,12 @@ def _sinif_doldur(saha: Saha, satirlar: list[dict]) -> None:
 
 
 def _derinlik_tamamla(havuz: dict[str, Sondaj], deneyler) -> None:
-    for s in havuz.values():
-        if s.derinlik_m is not None:
-            continue
-        derinlikler = []
-        for d in deneyler:
-            if d.sondaj != s.no:
-                continue
-            for deger in (d.alt_m, d.derinlik_m, d.ust_m):
-                if deger is not None:
-                    derinlikler.append(float(deger))
-        if derinlikler:
-            s.derinlik_m = max(derinlikler)
+    """Eski çağrı. Kuyu boyunu en büyük uçtan kurmaz; ölçülülük denetimine bırakır."""
+    from zeminprofil3d.olcu import olculeri_denetle
+    from zeminprofil3d.schema import Saha
+
+    saha = Saha(sondajlar=list(havuz.values()), deneyler=list(deneyler))
+    olculeri_denetle(saha)
 
 
 def _sondaj_sayfasini_bul(wb: Workbook, tercih: str):

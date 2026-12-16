@@ -27,7 +27,7 @@ _SUTUN = (
     ("kot", "Kot (m)", 72, True),
     ("derinlik", "Derinlik (m)", 88, True),
     ("yass", "YASS (m)", 72, True),
-    ("sistem", "Sistem", 100, True),
+    ("sistem", "Sistem", 168, True),
     ("dilim", "Dilim", 52, True),
 )
 
@@ -75,6 +75,7 @@ class Arayuz:
         self._webview = WebGorunum()
         self._webview_nesil = 0
         self._webview_hwnd = None
+        self._hesap_nesil = 0
         self._duzen = None
         self._gomulu = cerceve is not None
         self.dosya = tk.StringVar()
@@ -336,15 +337,17 @@ class Arayuz:
         self._saha_goster(saha, "VeriSonuç")
 
     def temizle(self) -> None:
+        self._hesap_nesil += 1
+        self._webview_nesil += 1
+        self._mesgul = False
+        self._webview.kapat()
+        self._webview_geri()
         self._saha = None
         self._sahne = None
         self._kesit_sira = []
         self._bilgi = {k: [] for k in self._bilgi}
         self.agac.delete(*self.agac.get_children())
-        for fig in self.figur.values():
-            fig.clear()
-        for tuval in self.tuval.values():
-            tuval.draw_idle()
+        self._bos_figur()
         self._yazi(self.suphe, "Şüpheli değer yok.")
         for cocuk in self.ata_cer.winfo_children():
             cocuk.destroy()
@@ -352,6 +355,20 @@ class Arayuz:
             cocuk.destroy()
         self.durum.set("Hazır")
         self._log("Profil temizlendi.")
+
+    def _bos_figur(self) -> None:
+        """Eksen silinmez. Sonraki yükleme aynı tuvale çizer; WebView kalkmış olur."""
+        import matplotlib.pyplot as plt  # noqa: F401
+        from mpl_toolkits.mplot3d import Axes3D  # noqa: F401
+
+        for anahtar, fig in self.figur.items():
+            fig.clear()
+            if anahtar == "3b":
+                eksen = fig.add_subplot(111, projection="3d")
+                eksen.set_title("Profil temizlendi")
+            else:
+                fig.add_subplot(111)
+            self.tuval[anahtar].draw()
 
     def _boyutlandi(self, _olay=None) -> None:
         tuval = self.tuval.get("3b") if hasattr(self, "tuval") else None
@@ -386,7 +403,9 @@ class Arayuz:
             self._log(uyari)
         self._suphe_doldur()
         self._ata_doldur()
-        lokal = [s.no for s in saha.sondajlar if (s.koordinat_sistemi or "") == "lokal"]
+        from zeminprofil3d.schema import YEREL_ETIKET
+
+        lokal = [s.no for s in saha.sondajlar if (s.koordinat_sistemi or "") in {YEREL_ETIKET, "lokal"}]
         if lokal:
             self.messagebox.showwarning(
                 "ZeminProfil3D",
@@ -403,13 +422,13 @@ class Arayuz:
         for i, s in enumerate(self._saha.sondajlar):
             self.agac.insert("", "end", iid=str(i), values=(
                 s.no,
-                _hucre(s.y_dogu, tr_sayi),
-                _hucre(s.x_kuzey, tr_sayi),
+                _hucre_bayrak(s, "Y", s.y_dogu, tr_sayi),
+                _hucre_bayrak(s, "X", s.x_kuzey, tr_sayi),
                 _hucre(s.enlem, lambda v: tr_sayi(v, 6)),
                 _hucre(s.boylam, lambda v: tr_sayi(v, 6)),
-                _hucre(s.kot_m, tr_sayi),
-                _hucre(s.derinlik_m, tr_sayi),
-                _hucre(s.yass_m, tr_sayi),
+                _hucre_bayrak(s, "Kot", s.kot_m, tr_sayi),
+                _hucre_bayrak(s, "Derinlik", s.derinlik_m, tr_sayi),
+                _hucre_bayrak(s, "YASS", s.yass_m, tr_sayi),
                 s.koordinat_sistemi,
                 _hucre(s.dilim, lambda v: tr_sayi(v, 0)),
             ))
@@ -465,14 +484,9 @@ class Arayuz:
             s.dilim = sayi(self.agac.set(iid, "dilim"))
 
     def _suphe_doldur(self) -> None:
-        satirlar = []
-        for d in self._saha.deneyler:
-            if not d.supheli:
-                continue
-            from zeminprofil3d.metin import tr_sayi
-            der = tr_sayi(d.orta_derinlik()) if d.orta_derinlik() is not None else "—"
-            neden = d.notlar[0] if d.notlar else ", ".join(d.supheli_alanlar)
-            satirlar.append(f"? {d.sondaj} · {deney_adi(d.tur)} · {der} m · {neden}")
+        from zeminprofil3d.olcu import supheli_listesi
+
+        satirlar = supheli_listesi(self._saha)
         self._yazi(self.suphe, "\n".join(satirlar) if satirlar else "Şüpheli değer yok.")
 
     def _ata_doldur(self) -> None:
@@ -573,6 +587,8 @@ class Arayuz:
         secenek = self._secenek()
         saha = self._saha
         self._mesgul = True
+        self._hesap_nesil += 1
+        nesil = self._hesap_nesil
         self.durum.set("Profil hazırlanıyor…")
 
         def is_parcasi():
@@ -582,9 +598,9 @@ class Arayuz:
 
                 sahne = sahne_hazirla(saha, secenek)
                 html = html_metin(sahne, secenek) if sys.platform == "win32" else None
-                self._kuyruk.put(("hazir", sahne, html))
+                self._kuyruk.put(("hazir", nesil, sahne, html))
             except Exception as exc:
-                self._kuyruk.put(("hata", exc, traceback.format_exc()))
+                self._kuyruk.put(("hata", nesil, exc, traceback.format_exc()))
 
         threading.Thread(target=is_parcasi, daemon=True).start()
 
@@ -807,7 +823,9 @@ class Arayuz:
     def _mesaj(self, mesaj) -> None:
         tur = mesaj[0]
         if tur == "hazir":
-            _tur, sahne, html = mesaj
+            _tur, nesil, sahne, html = mesaj
+            if nesil != self._hesap_nesil:
+                return
             self._sahne = sahne
             self._mesgul = False
             self._ciz()
@@ -820,12 +838,14 @@ class Arayuz:
                 self._webview.goster(html, self._kuyruk, self._webview_nesil)
                 self.pencere.after(20000, lambda n=self._webview_nesil: self._webview_zaman(n))
         elif tur == "hata":
+            _tur, nesil, exc, *kalan = mesaj
+            if nesil != self._hesap_nesil:
+                return
             self._mesgul = False
             self.durum.set("Hazır")
-            exc = mesaj[1]
             self._hata(exc)
-            if len(mesaj) > 2:
-                self._log(mesaj[2])
+            if kalan:
+                self._log(kalan[0])
         elif tur == "bilgi":
             self.durum.set("Hazır")
             self.messagebox.showinfo("ZeminProfil3D", mesaj[1])
@@ -931,6 +951,18 @@ def _hucre(deger, bicim) -> str:
     if deger is None or deger == "":
         return ""
     return bicim(deger)
+
+
+def _hucre_bayrak(sondaj, alan: str, deger, bicim) -> str:
+    metin = _hucre(deger, bicim)
+    if not metin or alan not in getattr(sondaj, "supheli_alanlar", ()):
+        return metin
+    guven = getattr(sondaj, "guven", {}).get(alan)
+    if guven is None:
+        return "? " + metin
+    from zeminprofil3d.metin import tr_sayi
+
+    return f"? {metin} (güven {tr_sayi(guven, 0)})"
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -249,14 +249,24 @@ def _jeofizik_ekle(fig, sahne: Sahne) -> None:
                 line=dict(color="#333333", width=4),
                 marker=dict(size=3),
             ))
+        if hat.etiket and hat.noktalar:
+            p = hat.noktalar[0]
+            fig.add_trace(go.Scatter3d(
+                x=[p[0]], y=[p[1]], z=[p[2]],
+                mode="text",
+                text=[hat.etiket.replace("\n", "<br>")],
+                name=f"{hat.ad} değer",
+                textposition="top center",
+                showlegend=False,
+            ))
 
 
 def _aralik(sahne: Sahne) -> tuple[float, float, float]:
     if not sahne.konum:
         return 1, 1, 1
-    xs = [k.dogu for k in sahne.konum.values()]
-    ys = [k.kuzey for k in sahne.konum.values()]
-    zs = [k.kot for k in sahne.konum.values()] + [k.kot - k.derinlik for k in sahne.konum.values()]
+    from zeminprofil3d.olcu import sahne_kutusu
+
+    xs, ys, zs = sahne_kutusu(sahne)
     return max(max(xs) - min(xs), 1), max(max(ys) - min(ys), 1), max(max(zs) - min(zs), 1)
 
 

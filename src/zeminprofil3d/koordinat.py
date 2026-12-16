@@ -109,12 +109,13 @@ def yerel_oner(sondajlar: list[Sondaj], aralik: float = 15.0) -> list[str]:
             f"{s.no}: koordinat yok. 3B görünümde bu sondaj atlanır; tablodan Y/X girin."
             for s in eksik
         ]
+    from zeminprofil3d.schema import YEREL_ETIKET
+
     kolon = max(1, math.ceil(math.sqrt(len(eksik))))
     for i, s in enumerate(eksik):
         s.y_dogu = float((i % kolon) * aralik)
         s.x_kuzey = float((i // kolon) * aralik)
-        if not (s.koordinat_sistemi or "").strip():
-            s.koordinat_sistemi = "lokal"
+        s.koordinat_sistemi = YEREL_ETIKET
     return [
         "Koordinat bulunamadı. Sondajlar yerel ızgaraya dizildi (Y doğu, X kuzey, metre). "
         "Gerçek koordinatı tabloda düzeltip Koordinatları kaydet'e basın."
@@ -131,6 +132,8 @@ def eksikleri_yerlestir(sondajlar: list[Sondaj], aralik: float = 15.0) -> list[s
         return yerel_oner(sondajlar, aralik)
     dogu = max(float(s.y_dogu) for s in bilinen if s.y_dogu is not None)
     kuzey = min(float(s.x_kuzey) for s in bilinen if s.x_kuzey is not None)
+    from zeminprofil3d.schema import YEREL_ETIKET
+
     kotlar = [float(s.kot_m) for s in bilinen if s.kot_m is not None]
     kot = sum(kotlar) / len(kotlar) if kotlar else None
     for i, s in enumerate(eksik):
@@ -138,7 +141,7 @@ def eksikleri_yerlestir(sondajlar: list[Sondaj], aralik: float = 15.0) -> list[s
         s.x_kuzey = kuzey
         if s.kot_m is None and kot is not None:
             s.kot_m = round(kot, 2)
-        s.koordinat_sistemi = "lokal"
+        s.koordinat_sistemi = YEREL_ETIKET
     return [
         "Koordinatı olmayan kuyular yerel noktaya kondu. Tabloda Y (doğu), X (kuzey) ve kotu yazın: "
         + ", ".join(s.no for s in eksik)

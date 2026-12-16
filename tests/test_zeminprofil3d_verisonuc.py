@@ -9,7 +9,7 @@ from openpyxl import Workbook
 from zeminprofil3d.cizim import profil_ciz
 from zeminprofil3d.oku import saha_oku
 from zeminprofil3d.sahne import sahne_hazirla
-from zeminprofil3d.schema import ATANMAMIS, Secenek
+from zeminprofil3d.schema import ATANMAMIS, YEREL_ETIKET, Secenek
 
 KOK = Path(__file__).resolve().parents[1]
 PDF = KOK / "tests" / "fixtures" / "sentetik_veri_raporu.pdf"
@@ -33,7 +33,7 @@ def test_sentetik_pdf_verisonuc_profil(tmp_path):
     assert not any(t.sondaj == "SK-3" for t in saha.tabakalar)
     assert "görülmedi" in sk3.not_
     cpt = next(s for s in saha.sondajlar if s.no == "CPT-1")
-    assert cpt.koordinat_sistemi == "lokal"
+    assert cpt.koordinat_sistemi == YEREL_ETIKET
     assert cpt.y_dogu is not None
     sup = next(d for d in saha.deneyler if d.tur == "SPT" and d.sondaj == "SK-2" and d.supheli)
     assert sup.parametreler["N"] == pytest.approx(120)

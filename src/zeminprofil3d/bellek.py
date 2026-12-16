@@ -17,11 +17,9 @@ from zeminprofil3d.schema import (
 )
 from zeminprofil3d.verisonuc import (
     _deney_satiri,
-    _derinlik_tamamla,
     _jeofizik_satiri,
     _kaya_satirlari,
     _sinif_doldur,
-    _sondaj_al,
     _sondaj_satiri,
     _tabaka_satiri,
     _uc_eksen_turu,
@@ -135,6 +133,9 @@ def saha_sonuctan(sonuc) -> Saha:
             raise VeriHatasi("Sonuç tanınmadı. VeriSonuç raporu veya tablo beklenir.")
     saha.kaynak_turu = "verisonuc"
     saha.uyarilar.extend(eksikleri_yerlestir(saha.sondajlar))
+    from zeminprofil3d.olcu import yerel_basligi_duzelt
+
+    yerel_basligi_duzelt(saha)
     return saha
 
 
@@ -151,6 +152,7 @@ def _rapordan(rapor) -> Saha:
     saha = Saha(
         proje_adi=str(proje.get("proje_adi") or proje.get("ad") or "VeriSonuç özeti"),
         kaynak_turu="verisonuc",
+        koordinat_sistemi=str(proje.get("koordinat_sistemi") or proje.get("sistem") or ""),
     )
     sondajlar: dict[str, Sondaj] = {}
     siniflar: list[dict] = []
@@ -177,12 +179,14 @@ def _rapordan(rapor) -> Saha:
             _deney_satiri(saha, sondajlar, deney_turu, alan)
         _koordinatli_nokta(hatlar, kayit, alan, tur_kod)
     _sinif_doldur(saha, siniflar)
-    _derinlik_tamamla(sondajlar, saha.deneyler)
     saha.sondajlar = list(sondajlar.values())
     for hat in hatlar.values():
         _uzun_vs_at(hat)
-        if hat.seviyeler or hat.noktalar:
+        if hat.seviyeler or hat.noktalar or hat.etiketler:
             saha.jeofizik.append(hat)
+    from zeminprofil3d.olcu import olculeri_denetle
+
+    olculeri_denetle(saha)
     if not saha.sondajlar and not saha.deneyler and not saha.jeofizik:
         raise VeriHatasi("Sonuçta sondaj, deney veya jeofizik yok.")
     return saha
@@ -199,37 +203,50 @@ def _alan(kayit) -> dict:
     parametre = []
     degerler = getattr(kayit, "degerler", None) or {}
     for kod, ham in degerler.items():
-        etiket, deger, birim, isaret, neden = _deger_parcala(kod, ham)
+        etiket, deger, birim, isaret, neden, guven = _deger_parcala(kod, ham)
         if etiket is None:
             continue
-        parametre.append((etiket, deger, birim, isaret, neden))
+        parametre.append((etiket, deger, birim, isaret, neden, guven))
     alan["_param"] = parametre
     return alan
 
 
 def _deger_parcala(kod, ham):
+    guven = None
     if hasattr(ham, "deger"):
         deger = ham.deger
         birim = getattr(ham, "birim", "") or ""
         neden = getattr(ham, "neden", "") or ""
-        guven = getattr(ham, "guven", 100) or 100
-        supheli = bool(getattr(ham, "supheli", False) or guven < 70)
-        isaret = getattr(ham, "isaret", "") or ("?" if supheli else "")
+        guven = getattr(ham, "guven", None)
+        supheli = bool(getattr(ham, "supheli", False))
+        isaret = getattr(ham, "isaret", "") or ""
         etiket = getattr(ham, "etiket", None) or _ETIKET.get(str(kod), str(kod))
     elif isinstance(ham, dict):
         deger = ham.get("deger", ham.get("Deger"))
         birim = ham.get("birim") or ham.get("Birim") or ""
         neden = ham.get("neden") or ham.get("Not") or ""
         isaret = ham.get("isaret") or ham.get("İşaret") or ""
+        guven = ham.get("guven", ham.get("Guven"))
         if str(ham.get("supheli") or ham.get("Supheli") or "").lower() in {"evet", "?", "true", "1"}:
             isaret = "?"
+            supheli = True
+        else:
+            supheli = False
         etiket = ham.get("etiket") or _ETIKET.get(str(kod), str(kod))
     else:
-        deger, birim, neden, isaret = ham, "", "", ""
+        deger, birim, neden, isaret, supheli = ham, "", "", "", False
         etiket = _ETIKET.get(str(kod), str(kod))
+    if isinstance(guven, str):
+        from zeminprofil3d.metin import sayi
+
+        guven = sayi(guven)
+    if isinstance(guven, (int, float)) and not isinstance(guven, bool) and float(guven) < 70:
+        supheli = True
+    if supheli and str(isaret or "").strip() != "?":
+        isaret = "?"
     if katla(str(kod)) in {"red", "ret", "refusal", "nred"} or _red_metin(deger):
         etiket = "Red"
-    return etiket, deger, birim, isaret, neden
+    return etiket, deger, birim, isaret, neden, guven
 
 
 def _red_metin(deger) -> bool:
@@ -256,7 +273,7 @@ def _koordinatli_nokta(hatlar, kayit, alan, tur_kod: str) -> None:
     if not yontem:
         return
     y_ham = x_ham = enlem = boylam = kot = None
-    for ad, deger, _b, _i, _n in alan["_param"]:
+    for ad, deger, *_kalan in alan["_param"]:
         k = katla(ad)
         if k in {"ym", "y", "koordinaty"}:
             y_ham = deger
@@ -342,7 +359,8 @@ def _uzun_satirlar(tablo):
             "birim": satir.get("birim") or "",
             "neden": satir.get("not") or "",
             "supheli": satir.get("supheli"),
-            "isaret": satir.get("isaret") or satir.get("guven"),
+            "isaret": satir.get("isaret") or "",
+            "guven": satir.get("guven"),
             "etiket": satir.get("parametreadi") or _ETIKET.get(kod, kod),
         }
     return list(grup.values())

@@ -9,7 +9,9 @@ import numpy as np
 
 from zeminprofil3d.enterpolasyon import yuzey_hesapla
 from zeminprofil3d.koordinat import elipsoit, tm_dilim, tm_ileri
-from zeminprofil3d.schema import JeofizikHat, Saha, Secenek, katman_anahtar, katman_rengi
+from zeminprofil3d.metin import tr_sayi
+from zeminprofil3d.olcu import olculeri_denetle
+from zeminprofil3d.schema import ATANMAMIS, YEREL_ETIKET, JeofizikHat, Saha, Secenek, katman_anahtar, katman_rengi
 
 
 @dataclass
@@ -40,6 +42,9 @@ class JeoDilimi:
     vp: float | None
     ozdirenc: float | None
     istasyon: float | None
+    supheli: bool = False
+    notlar: str = ""
+    guven: str = ""
 
 
 @dataclass
@@ -48,6 +53,7 @@ class JeoCiz:
     yontem: str
     noktalar: list[tuple[float, float, float]]
     dilimler: list[JeoDilimi]
+    etiket: str = ""
 
 
 @dataclass
@@ -66,6 +72,7 @@ class Sahne:
 
 
 def sahne_hazirla(saha: Saha, secenek: Secenek | None = None, n: int = 26) -> Sahne:
+    olculeri_denetle(saha)
     secenek = secenek or Secenek()
     konum, ofset_d, ofset_k, sistem, uyarilar = _konumlar(saha)
     sahne = Sahne(
@@ -88,7 +95,7 @@ def sahne_hazirla(saha: Saha, secenek: Secenek | None = None, n: int = 26) -> Sa
     yass = []
     for s in saha.sondajlar:
         k = konum.get(s.no)
-        if k and s.yass_m is not None:
+        if k and s.yass_m is not None and not s.yass_haric and s.no != ATANMAMIS:
             yass.append((k.dogu, k.kuzey, k.kot - float(s.yass_m)))
     sahne.yass = _nokta_yuzeyi(yass, "YASS", "#3D7EA6", secenek.yontem, n)
     sahne.jeofizik = _jeofizik(saha, ofset_d, ofset_k, sahne.uyarilar, konum)
@@ -127,6 +134,8 @@ def _konumlar(saha: Saha):
                     )
         kot = 0.0 if s.kot_m is None else float(s.kot_m)
         der = 0.0 if s.derinlik_m is None else float(s.derinlik_m)
+        if s.no == ATANMAMIS:
+            der = 0.0
         ham.append((s.no, xy[0], xy[1], kot, der))
     if not ham:
         return {}, 0.0, 0.0, "Koordinat yok", uyarilar
@@ -136,11 +145,16 @@ def _konumlar(saha: Saha):
         no: Konum(no, dogu - ofset_d, kuzey - ofset_k, kot, dogu, kuzey, der)
         for no, dogu, kuzey, kot, der in ham
     }
-    sistem = saha.koordinat_sistemi or next(
-        (s.koordinat_sistemi for s in saha.sondajlar if s.koordinat_sistemi), "lokal"
-    )
+    yerel = {YEREL_ETIKET, "lokal"}
+    etiketler = [(s.koordinat_sistemi or "").strip() for s in saha.sondajlar if s.no in konum]
+    if etiketler and all(e in yerel or e == "" for e in etiketler):
+        sistem = YEREL_ETIKET
+    else:
+        sistem = saha.koordinat_sistemi or next((e for e in etiketler if e and e not in yerel), "")
+        if not sistem or sistem in yerel:
+            sistem = YEREL_ETIKET
     metin = f"{sistem} · Y doğu, X kuzey"
-    if saha.dilim:
+    if saha.dilim and sistem != YEREL_ETIKET:
         metin += f" · dilim {saha.dilim:g}°"
     if max(abs(ofset_d), abs(ofset_k)) > 1000:
         metin += f" · başlangıç Y {ofset_d:.0f} m, X {ofset_k:.0f} m"
@@ -166,7 +180,7 @@ def _katman_yuzeyleri(saha, konum, esleme, yontem, n, uyarilar) -> list[Yuzey]:
         if k is None:
             continue
         katman = sorted(
-            (t for t in saha.tabakalar if t.sondaj == s.no and t.alt_m > t.ust_m),
+            (t for t in saha.tabakalar if t.sondaj == s.no and t.cizilir and t.alt_m > t.ust_m),
             key=lambda t: (t.ust_m, t.alt_m),
         )
         sayac: dict[str, int] = {}
@@ -207,24 +221,56 @@ def _jeofizik(saha: Saha, ofset_d: float, ofset_k: float, uyarilar: list[str], k
                 continue
             kot = 0.0 if n.kot_m is None else float(n.kot_m)
             noktalar.append((xy[0] - ofset_d, xy[1] - ofset_k, kot))
-        if not noktalar and hat.seviyeler and konum:
-            xs = [k.dogu for k in konum.values()]
-            ys = [k.kuzey for k in konum.values()]
-            kot = sum(k.kot for k in konum.values()) / len(konum)
+        if not noktalar and (hat.seviyeler or hat.etiketler) and konum:
+            xs = [k.dogu for k in konum.values() if k.no != ATANMAMIS] or [k.dogu for k in konum.values()]
+            ys = [k.kuzey for k in konum.values() if k.no != ATANMAMIS] or [k.kuzey for k in konum.values()]
+            kotlar = [k.kot for k in konum.values() if k.no != ATANMAMIS] or [k.kot for k in konum.values()]
+            kot = sum(kotlar) / len(kotlar)
             guney = min(ys) - 8.0
             noktalar = [(min(xs), guney, kot), (max(xs), guney, kot)]
-            uyarilar.append(f"{hat.ad}: plan koordinatı yok; profil sondajların güneyine kondu.")
+            if hat.seviyeler:
+                uyarilar.append(f"{hat.ad}: plan koordinatı yok; profil sondajların güneyine kondu.")
         elif not noktalar:
             uyarilar.append(f"{hat.ad}: jeofizik koordinatı yok, çizilmedi.")
             continue
         dilimler = [
-            JeoDilimi(s.ust_m, s.alt_m, s.vs_m_s, s.vp_m_s, s.ozdirenc_ohm_m, s.istasyon_m)
+            JeoDilimi(
+                s.ust_m, s.alt_m, s.vs_m_s, s.vp_m_s, s.ozdirenc_ohm_m, s.istasyon_m,
+                s.supheli, "; ".join(s.notlar), _guven_yazi(s.guven),
+            )
             for s in hat.seviyeler
-            if s.alt_m > s.ust_m
+            if s.cizilir and s.alt_m > s.ust_m
         ]
-        cizimler.append(JeoCiz(hat.ad, hat.yontem or _yontem(hat), noktalar, dilimler))
+        etiket = _etiket_yazi(hat)
+        if not dilimler and not etiket:
+            continue
+        cizimler.append(JeoCiz(hat.ad, hat.yontem or _yontem(hat), noktalar, dilimler, etiket))
     return cizimler
 
 
 def _yontem(hat: JeofizikHat) -> str:
     return hat.yontem or "Jeofizik"
+
+
+def _guven_yazi(guven: dict) -> str:
+    if not guven:
+        return ""
+    return ", ".join(f"{alan} güven {tr_sayi(deger, 0)}" for alan, deger in guven.items())
+
+
+def _etiket_yazi(hat: JeofizikHat) -> str:
+    grup: dict[str, list] = {}
+    for etiket in hat.etiketler:
+        grup.setdefault(etiket.alan, []).append(etiket)
+    satirlar = []
+    for alan, liste in grup.items():
+        parcalar = []
+        for etiket in liste:
+            isaret = "? " if etiket.supheli else ""
+            guven = f" (güven {tr_sayi(etiket.guven, 0)})" if etiket.supheli and etiket.guven is not None else ""
+            parcalar.append(f"{isaret}{tr_sayi(etiket.deger, 0)}{guven}")
+        birim = "ohm·m" if "direnç" in alan.lower() else "m/s"
+        for i in range(0, len(parcalar), 4):
+            on = f"{alan}: " if i == 0 else " " * (len(alan) + 2)
+            satirlar.append(on + ", ".join(parcalar[i:i + 4]) + (f" {birim}" if i + 4 >= len(parcalar) else ""))
+    return "\n".join(satirlar)

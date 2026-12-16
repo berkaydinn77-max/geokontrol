@@ -100,10 +100,20 @@ def plan_ciz(fig: Figure, sahne: Sahne, secenek: Secenek) -> list[Bilgi]:
     zs = [k.kot for k in sahne.konum.values()]
     serit = ax.scatter(xs, ys, c=zs, cmap="terrain", s=46, zorder=3, edgecolors="#1F4E79")
     for k in sahne.konum.values():
-        ax.annotate(k.no, (k.dogu, k.kuzey), textcoords="offset points", xytext=(5, 4), fontsize=9, color="#1F4E79")
+        sondaj = _sondaj(sahne, k.no)
+        ad = ("? " if sondaj is not None and sondaj.supheli else "") + k.no
+        ax.annotate(ad, (k.dogu, k.kuzey), textcoords="offset points", xytext=(5, 4), fontsize=9, color="#1F4E79")
+        ek = ""
+        if sondaj is not None and sondaj.supheli:
+            ek = "\n" + "\n".join(
+                f"? {alan}" + (f" (güven {tr_sayi(sondaj.guven[alan], 0)})" if alan in sondaj.guven else "")
+                for alan in sondaj.supheli_alanlar
+            )
+            if sondaj.notlar:
+                ek += "\n" + sondaj.notlar[0]
         bilgi.append(Bilgi(
             k.dogu, k.kuzey, None,
-            f"{k.no}\nKot: {tr_sayi(k.kot)} m\nY: {tr_sayi(k.ham_dogu, 2)} m (doğu)\nX: {tr_sayi(k.ham_kuzey, 2)} m (kuzey)\nDerinlik: {tr_sayi(k.derinlik)} m",
+            f"{ad}\nKot: {tr_sayi(k.kot)} m\nY: {tr_sayi(k.ham_dogu, 2)} m (doğu)\nX: {tr_sayi(k.ham_kuzey, 2)} m (kuzey)\nDerinlik: {tr_sayi(k.derinlik)} m{ek}",
         ))
     fig.colorbar(serit, ax=ax, shrink=0.8, label="Kot (m)")
     ax.set_aspect("equal", adjustable="datalim")
@@ -162,13 +172,14 @@ def kesit_ciz(fig: Figure, sahne: Sahne, siralar: list[str], secenek: Secenek) -
                 f"{tr_sayi(t.ust_m)}–{tr_sayi(t.alt_m)} m",
             ))
         ax.annotate(no, (ch[i], k.kot), textcoords="offset points", xytext=(0, 8), ha="center", fontsize=9, color="#1F4E79")
-        if secenek.yass and (s := _sondaj(sahne, no)) and s.yass_m is not None:
-            bilgi.append(Bilgi(ch[i], k.kot - s.yass_m, None, f"{no} · YASS\nDerinlik: {tr_sayi(s.yass_m)} m\nKot: {tr_sayi(k.kot - s.yass_m)} m"))
+        if secenek.yass and (s := _sondaj(sahne, no)) and s.yass_m is not None and not s.yass_haric:
+            isaret = "? " if "YASS" in s.supheli_alanlar else ""
+            bilgi.append(Bilgi(ch[i], k.kot - s.yass_m, None, f"{isaret}{no} · YASS\nDerinlik: {tr_sayi(s.yass_m)} m\nKot: {tr_sayi(k.kot - s.yass_m)} m"))
     if secenek.yass:
         xs, ys = [], []
         for i, no in enumerate(secili):
             s = _sondaj(sahne, no)
-            if s and s.yass_m is not None:
+            if s and s.yass_m is not None and not s.yass_haric:
                 xs.append(ch[i])
                 ys.append(sahne.konum[no].kot - s.yass_m)
         if len(xs) >= 2:
@@ -176,7 +187,7 @@ def kesit_ciz(fig: Figure, sahne: Sahne, siralar: list[str], secenek: Secenek) -
     if secenek.deneyler is None or secenek.deneyler:
         for i, no in enumerate(secili):
             for d in sahne.saha.deneyler:
-                if d.sondaj != no or not _deney_acik(d.tur, secenek):
+                if d.sondaj != no or not d.cizilir or not _deney_acik(d.tur, secenek):
                     continue
                 der = d.orta_derinlik()
                 if der is None:
@@ -191,7 +202,7 @@ def kesit_ciz(fig: Figure, sahne: Sahne, siralar: list[str], secenek: Secenek) -
     ax.set_ylabel("Kot (m)")
     ax.set_title("Kesit: " + " — ".join(secili), fontsize=11)
     ax.grid(True, alpha=0.3)
-    if secenek.yass:
+    if secenek.yass and any(line.get_label() and not line.get_label().startswith("_") for line in ax.get_lines()):
         ax.legend(fontsize=8)
     fig.tight_layout()
     return bilgi
@@ -212,7 +223,7 @@ def matris_ciz(fig: Figure, sahne: Sahne, secenek: Secenek) -> list[Bilgi]:
             derinlikler.append(float(s.derinlik_m))
     hucre_deney: dict[tuple[int, int], list] = {}
     for d in sahne.saha.deneyler:
-        if d.sondaj not in nolar or not _deney_acik(d.tur, secenek):
+        if d.sondaj not in nolar or not d.cizilir or not _deney_acik(d.tur, secenek):
             continue
         orta = d.orta_derinlik()
         if orta is None:
@@ -351,7 +362,7 @@ def _eksen(ax, sahne: Sahne) -> None:
 def _deneyler(ax, sahne: Sahne, secenek: Secenek, bilgi: list[Bilgi]) -> list[str]:
     grup: dict[str, list[tuple[float, float, float, str]]] = {}
     for d in sahne.saha.deneyler:
-        if not _deney_acik(d.tur, secenek):
+        if not d.cizilir or not _deney_acik(d.tur, secenek):
             continue
         k = sahne.konum.get(d.sondaj)
         der = d.orta_derinlik()
@@ -379,15 +390,18 @@ def _yass_isaret(ax, sahne: Sahne, bilgi: list[Bilgi]) -> None:
     xs, ys, zs = [], [], []
     for s in sahne.saha.sondajlar:
         k = sahne.konum.get(s.no)
-        if k is None or s.yass_m is None:
+        if k is None or s.yass_m is None or s.yass_haric:
             continue
         z = k.kot - float(s.yass_m)
         xs.append(k.dogu)
         ys.append(k.kuzey)
         zs.append(z)
+        isaret = "? " if "YASS" in s.supheli_alanlar else ""
+        guven = s.guven.get("YASS")
+        guven_yazi = f"\nGüven: {tr_sayi(guven, 0)}" if guven is not None and isaret else ""
         bilgi.append(Bilgi(
             k.dogu, k.kuzey, z,
-            f"{s.no} · YASS\nDerinlik: {tr_sayi(s.yass_m)} m\nKot: {tr_sayi(z)} m",
+            f"{isaret}{s.no} · YASS\nDerinlik: {tr_sayi(s.yass_m)} m\nKot: {tr_sayi(z)} m{guven_yazi}",
         ))
     if xs:
         ax.scatter(xs, ys, zs, c="#1D6A96", marker="_", s=80, depthshade=False)
@@ -424,6 +438,7 @@ def _jeofizik(ax, fig, sahne: Sahne, bilgi: list[Bilgi]) -> None:
                 ]
                 degerler.append(deger)
                 parcalar.append((quad, deger, hat, dil))
+    _jeo_etiket(ax, sahne, bilgi)
     if not parcalar:
         return
     vmin, vmax = min(degerler), max(degerler)
@@ -442,7 +457,14 @@ def _jeofizik(ax, fig, sahne: Sahne, bilgi: list[Bilgi]) -> None:
             (quad[0][1] + quad[1][1]) / 2,
             (quad[0][2] + quad[3][2]) / 2,
         )
-        satir = [f"{hat.ad} · {hat.yontem}", f"{tr_sayi(dil.ust)}–{tr_sayi(dil.alt)} m"]
+        baslik = f"{hat.ad} · {hat.yontem}"
+        if dil.supheli:
+            baslik = "? " + baslik
+        satir = [baslik, f"{tr_sayi(dil.ust)}–{tr_sayi(dil.alt)} m"]
+        if dil.guven:
+            satir.append(dil.guven)
+        if dil.notlar:
+            satir.append(dil.notlar)
         if dil.vs is not None:
             satir.append(f"Vs: {tr_sayi(dil.vs, 0)} m/s")
         if dil.vp is not None:
@@ -455,25 +477,38 @@ def _jeofizik(ax, fig, sahne: Sahne, bilgi: list[Bilgi]) -> None:
     fig.colorbar(harita, ax=ax, shrink=0.55, pad=0.02, label="Vs (m/s)" if vs_var else "Özdirenç (ohm·m)")
 
 
+def _jeo_etiket(ax, sahne: Sahne, bilgi: list[Bilgi]) -> None:
+    """Vs30 ve derinliği olmayan değerler katman değil; eksenin köşesinde yazılır."""
+    satirlar = []
+    for hat in sahne.jeofizik:
+        if not hat.etiket:
+            continue
+        satirlar.append(hat.etiket)
+        if hat.noktalar:
+            x, y, z = hat.noktalar[0]
+            bilgi.append(Bilgi(x, y, z, f"{hat.ad}\n{hat.etiket}"))
+    if not satirlar:
+        return
+    ax.text2D(
+        0.01, 0.01, "\n".join(satirlar),
+        transform=ax.transAxes, fontsize=8, color="#5C3D8F", va="bottom", ha="left",
+    )
+
+
 def _adlar(ax, sahne: Sahne) -> None:
     for k in sahne.konum.values():
-        ax.text(k.dogu, k.kuzey, k.kot + sahne.yaricap * 0.4, k.no, fontsize=9, color="#1F4E79", ha="center")
+        sondaj = _sondaj(sahne, k.no)
+        ad = ("? " if sondaj is not None and sondaj.supheli else "") + k.no
+        ax.text(k.dogu, k.kuzey, k.kot + sahne.yaricap * 0.4, ad, fontsize=9, color="#1F4E79", ha="center")
 
 
 def _eksen_yazilari(ax, sahne: Sahne, abarti: float) -> None:
     if not sahne.konum:
         ax.set_title("Koordinatlı sondaj yok")
         return
-    xs = [k.dogu for k in sahne.konum.values()]
-    ys = [k.kuzey for k in sahne.konum.values()]
-    zs = [k.kot for k in sahne.konum.values()] + [k.kot - k.derinlik for k in sahne.konum.values()]
-    for hat in sahne.jeofizik:
-        for dogu, kuzey, kot in hat.noktalar:
-            xs.append(dogu)
-            ys.append(kuzey)
-            zs.append(kot)
-            for dil in hat.dilimler:
-                zs.append(kot - dil.alt)
+    from zeminprofil3d.olcu import sahne_kutusu
+
+    xs, ys, zs = sahne_kutusu(sahne)
     pad_x = max(1.0, 0.08 * (max(xs) - min(xs) + 1))
     pad_y = max(1.0, 0.08 * (max(ys) - min(ys) + 1))
     ax.set_xlim(min(xs) - pad_x, max(xs) + pad_x)
@@ -536,7 +571,7 @@ def _silindir(ax, x, y, z0, z1, r, renk: str) -> None:
 
 def _katmanlar(sahne: Sahne, no: str):
     return sorted(
-        (t for t in sahne.saha.tabakalar if t.sondaj == no and t.alt_m > t.ust_m),
+        (t for t in sahne.saha.tabakalar if t.sondaj == no and t.cizilir and t.alt_m > t.ust_m),
         key=lambda t: (t.ust_m, t.alt_m),
     )
 

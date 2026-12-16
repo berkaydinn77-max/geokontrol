@@ -17,6 +17,10 @@ from dataclasses import asdict, dataclass, field
 
 SOZLESME = "1"
 ATANMAMIS = "Atanmamış"
+# Kuyu boyu ve sahne ölçeği için üst sınır. Saha.maks_derinlik_m ile değiştirilebilir.
+MAKS_DERINLIK_M = 150.0
+# Koordinatı olmadığı için ızgaraya dizilen kuyuların etiketi.
+YEREL_ETIKET = "Yerel (koordinat yok)"
 
 YONTEMLER = ("dogrusal", "idw", "kriging")
 ESLEMELER = ("birim", "sinif", "sira")
@@ -40,6 +44,14 @@ class Sondaj:
     dilim: float | None = None
     cap_mm: float | None = None
     not_: str = ""
+    supheli: bool = False
+    supheli_alanlar: list[str] = field(default_factory=list)
+    notlar: list[str] = field(default_factory=list)
+    guven: dict[str, float] = field(default_factory=dict)
+    # Sondaj sayfasındaki aday kuyu boyları. Log seçimi bunlardan yapılır.
+    derinlik_adaylari: list[float] = field(default_factory=list)
+    derinlik_log_m: float | None = None
+    yass_haric: bool = False
 
 
 @dataclass
@@ -51,6 +63,9 @@ class Tabaka:
     sinif: str = ""
     birim: str = ""
     renk: str = ""
+    supheli: bool = False
+    not_: str = ""
+    cizilir: bool = True
 
 
 @dataclass
@@ -66,6 +81,8 @@ class Deney:
     supheli: bool = False
     supheli_alanlar: list[str] = field(default_factory=list)
     notlar: list[str] = field(default_factory=list)
+    guven: dict[str, float] = field(default_factory=dict)
+    cizilir: bool = True
 
     def orta_derinlik(self) -> float | None:
         if self.derinlik_m is not None:
@@ -99,6 +116,24 @@ class JeofizikSeviye:
     vs_m_s: float | None = None
     vp_m_s: float | None = None
     ozdirenc_ohm_m: float | None = None
+    supheli: bool = False
+    supheli_alanlar: list[str] = field(default_factory=list)
+    notlar: list[str] = field(default_factory=list)
+    guven: dict[str, float] = field(default_factory=dict)
+    cizilir: bool = True
+
+
+@dataclass
+class JeofizikEtiket:
+    """Derinlik aralığı olmayan jeofizik değeri. Vs30 burada durur; katman olmaz."""
+
+    hat: str
+    alan: str
+    deger: float
+    supheli: bool = False
+    guven: float | None = None
+    not_: str = ""
+    sayfa: str = ""
 
 
 @dataclass
@@ -107,6 +142,7 @@ class JeofizikHat:
     yontem: str = ""
     noktalar: list[JeofizikNokta] = field(default_factory=list)
     seviyeler: list[JeofizikSeviye] = field(default_factory=list)
+    etiketler: list[JeofizikEtiket] = field(default_factory=list)
 
 
 @dataclass
@@ -122,6 +158,7 @@ class Saha:
     dilim: float | None = None
     not_: str = ""
     eksen: str = ""  # "" Y doğu; "y_kuzey" VeriSonuç Y sütunu kuzeydir
+    maks_derinlik_m: float = MAKS_DERINLIK_M
     sondajlar: list[Sondaj] = field(default_factory=list)
     tabakalar: list[Tabaka] = field(default_factory=list)
     deneyler: list[Deney] = field(default_factory=list)
@@ -286,11 +323,13 @@ def deney_metni(deney: Deney) -> str:
     for anahtar, deger in deney.parametreler.items():
         if str(anahtar).startswith("_") or deger in (None, ""):
             continue
-        isaret = "?" if anahtar in deney.supheli_alanlar else ""
+        isaret = "? " if anahtar in deney.supheli_alanlar else ""
+        guven = deney.guven.get(anahtar)
+        ek = f" (güven {tr_sayi(guven, 0)})" if guven is not None and isaret else ""
         if isinstance(deger, float):
-            satir.append(f"{isaret}{anahtar}: {tr_sayi(deger, 3)}".strip())
+            satir.append(f"{isaret}{anahtar}: {tr_sayi(deger, 3)}{ek}".strip())
         else:
-            satir.append(f"{isaret}{anahtar}: {deger}".strip())
+            satir.append(f"{isaret}{anahtar}: {deger}{ek}".strip())
     for not_ in deney.notlar:
         satir.append(f"Not: {not_}")
     if deney.sayfa:
@@ -336,6 +375,7 @@ def saha_sozluktan(veri: dict) -> Saha:
         hat = _nesne(JeofizikHat, ham)
         hat.noktalar = [_nesne(JeofizikNokta, n) for n in ham.get("noktalar") or []]
         hat.seviyeler = [_nesne(JeofizikSeviye, n) for n in ham.get("seviyeler") or []]
+        hat.etiketler = [_nesne(JeofizikEtiket, n) for n in ham.get("etiketler") or []]
         jeo.append(hat)
     saha.jeofizik = jeo
     saha.uyarilar = list(veri.get("uyarilar") or [])
