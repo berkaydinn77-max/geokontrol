@@ -120,3 +120,47 @@ def casagrande_figur(rapor: Rapor) -> Figure:
     ax.legend(fontsize=8)
     fig.tight_layout()
     return fig
+
+
+def _adim(rapor: Rapor, alan: str):
+    seri: dict[str, list[tuple[float, float, float]]] = {}
+    for k in rapor.kayitlar:
+        if k.deney != "jeofizik" or k.derinlik_m is None:
+            continue
+        d = k.degerler.get(alan)
+        if d is None or isinstance(d.deger, str) or d.deger is None:
+            continue
+        bit = k.derinlik_bit_m if k.derinlik_bit_m is not None else k.derinlik_m
+        ad = ""
+        yontem = k.degerler.get("yontem")
+        if yontem and isinstance(yontem.deger, str):
+            ad = yontem.deger
+        seri.setdefault(ad or (k.sondaj or alan), []).append((float(k.derinlik_m), float(bit), float(d.deger)))
+    return seri
+
+
+def _adim_figur(rapor: Rapor, alan: str, baslik: str, x_ad: str, bos: str) -> Figure:
+    fig = Figure(figsize=(6.4, 4.2), dpi=100)
+    seri = _adim(rapor, alan)
+    if not seri:
+        return _bos(fig, bos)
+    ax = fig.add_subplot(111)
+    for i, (ad, dilimler) in enumerate(seri.items()):
+        xs: list[float] = []
+        zs: list[float] = []
+        for ust, alt, deger in sorted(dilimler):
+            xs.extend([deger, deger])
+            zs.extend([ust, alt])
+        ax.plot(xs, zs, color=_RENK[i % len(_RENK)], label=ad, linewidth=2)
+    _derinlik_eksen(ax, baslik, x_ad)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    return fig
+
+
+def vs_figur(rapor: Rapor) -> Figure:
+    return _adim_figur(rapor, "vs", "Vs — derinlik", "Vs (m/s)", "Vs–derinlik tablosu okunmadı.")
+
+
+def ozdirenc_figur(rapor: Rapor) -> Figure:
+    return _adim_figur(rapor, "ozdirenc", "Özdirenç — derinlik", "Özdirenç (ohm.m)", "Özdirenç tablosu okunmadı.")

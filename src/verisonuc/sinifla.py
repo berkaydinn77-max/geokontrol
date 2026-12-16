@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from verisonuc.birimler import yumusat
 from verisonuc.katalog import SAYFA_SINIF
+from verisonuc.log_spt import log_mu
 
 
 def sinif_bul(metin: str) -> tuple[str, str, set[str]]:
@@ -12,8 +13,13 @@ def sinif_bul(metin: str) -> tuple[str, str, set[str]]:
     if not y or sum(c.isalnum() for c in y) < 12:
         return "fotograf", "Fotoğraf / boş", set()
     bas = y[:500]
-    if "icindekiler" in bas or y.count("....") >= 3 or metin.count("…") >= 8:
+    if "icindekiler" in bas:
         return "icindekiler", "İçindekiler", set()
+    deney_iz = any(k in y for k in ("elek", "dane cap", "dane boyu", "atterberg", "muhteva", "spt", "presiyometre", "masw"))
+    if not deney_iz and (y.count("....") >= 3 or metin.count("…") >= 8):
+        return "icindekiler", "İçindekiler", set()
+    if log_mu(metin):
+        return "sondaj_log", "Sondaj logu", {"sondaj_log"}
     puanlar: dict[str, int] = {}
     adlar = {}
     for kod, ad, agirlik, kaliplar in SAYFA_SINIF:

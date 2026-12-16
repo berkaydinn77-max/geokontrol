@@ -65,6 +65,7 @@ if TK_VAR:
             ayar = tk.Menu(cubuk, tearoff=0)
             cubuk.add_cascade(label="Ayarlar", menu=ayar)
             ayar.add_command(label="Tesseract'ı Göster...", command=self._tesseract_goster)
+            ayar.add_command(label="SPT düzeltmeleri...", command=self._spt_ayar)
 
         def _kur(self):
             ust = ttk.Frame(self, padding=8)
@@ -106,18 +107,23 @@ if TK_VAR:
             self.defter = ttk.Notebook(self)
             self.defter.pack(fill="both", expand=True, padx=8, pady=6)
 
-            self.ozet_metin = self._metin_sekmesi("Özet")
+            self._rapor_ozeti_sekmesi()
             self._deney_sekmesi()
+            self._tum_sekmesi()
+            self._jeo_sekmesi()
             self._kontrol_sekmesi()
             self._grafik_sekmesi()
             self.gunluk = self._metin_sekmesi("Günlük")
+            self._profil_sekmesi()
+            self._profil_yuklu = False
+            self.defter.bind("<<NotebookTabChanged>>", self._sekme_degisti)
 
             alt = ttk.Frame(self, padding=8)
             alt.pack(fill="x")
             self.aktar_btn = ttk.Button(alt, text="Dışa Aktar", command=self._aktar, state="disabled")
             self.aktar_btn.pack(side="left")
             self.profil_btn = ttk.Button(
-                alt, text="ZeminProfil3D'de Göster", command=self._profilde_goster, state="disabled",
+                alt, text="3B Profil", command=self._profil_sekmesine, state="disabled",
             )
             self.profil_btn.pack(side="left", padx=6)
             self.klasor_btn = ttk.Button(alt, text="Klasörü Aç", command=self._klasoru_ac, state="disabled")
@@ -133,6 +139,86 @@ if TK_VAR:
             yazi.pack(side="left", fill="both", expand=True)
             kaydir.pack(side="right", fill="y")
             return yazi
+
+        def _rapor_ozeti_sekmesi(self):
+            cer = ttk.Frame(self.defter)
+            self.defter.add(cer, text="Rapor Özeti")
+            cer.columnconfigure(0, weight=1)
+            cer.rowconfigure(1, weight=3, minsize=160)
+            cer.rowconfigure(2, weight=2, minsize=100)
+            self.ozet_metin = tk.Text(cer, wrap="word", height=6)
+            self.ozet_metin.grid(row=0, column=0, sticky="ew")
+            katalog = ttk.Frame(cer)
+            katalog.grid(row=1, column=0, sticky="nsew")
+            yer = ttk.Frame(cer)
+            yer.grid(row=2, column=0, sticky="nsew")
+            self.ozet_tablo = self._yatay_tablo(katalog, "Deney türleri — satıra tıklayınca tablo açılır", 8)
+            self.ozet_tablo.bind("<<TreeviewSelect>>", self._ozet_tik)
+            self.matris = self._yatay_tablo(yer, "Hangi deney nerede", 4)
+            self._ozet_hedef = {}
+
+        def _tum_sekmesi(self):
+            cer = ttk.Frame(self.defter)
+            self.defter.add(cer, text="Tüm Sonuçlar")
+            cer.columnconfigure(0, weight=1)
+            cer.rowconfigure(0, weight=1, minsize=120)
+            cer.rowconfigure(1, weight=3, minsize=180)
+            ust = ttk.Frame(cer)
+            alt = ttk.Frame(cer)
+            ust.grid(row=0, column=0, sticky="nsew")
+            alt.grid(row=1, column=0, sticky="nsew")
+            self.ozet_agac = self._yatay_tablo(ust, "Sondaj özeti", 5)
+            self.tum_agac = self._yatay_tablo(alt, "Derinlik satırları", 12)
+
+        def _jeo_sekmesi(self):
+            cer = ttk.Frame(self.defter)
+            self.defter.add(cer, text="Jeofizik")
+            cer.columnconfigure(0, weight=1)
+            cer.rowconfigure(0, weight=2, minsize=140)
+            cer.rowconfigure(1, weight=2, minsize=160)
+            ust = ttk.Frame(cer)
+            ust.grid(row=0, column=0, sticky="nsew")
+            self.jeo_agac = self._yatay_tablo(ust, "Jeofizik tabloları", 8)
+            self.jeo_defter = ttk.Notebook(cer)
+            self.jeo_defter.grid(row=1, column=0, sticky="nsew")
+            self.jeo_vs = ttk.Frame(self.jeo_defter)
+            self.jeo_rho = ttk.Frame(self.jeo_defter)
+            self.jeo_defter.add(self.jeo_vs, text="Vs — derinlik")
+            self.jeo_defter.add(self.jeo_rho, text="Özdirenç — derinlik")
+
+        def _profil_sekmesi(self):
+            self.profil_cer = ttk.Frame(self.defter)
+            self.defter.add(self.profil_cer, text="3B Profil")
+            ttk.Label(
+                self.profil_cer,
+                text="Özetle dedikten sonra bu sekme açılınca profil yüklenir.",
+                wraplength=720,
+            ).pack(anchor="w", padx=8, pady=8)
+
+        def _yatay_tablo(self, ebeveyn, baslik, height):
+            ttk.Label(ebeveyn, text=baslik).pack(anchor="w", padx=4)
+            cerceve = ttk.Frame(ebeveyn)
+            cerceve.pack(fill="both", expand=True)
+            yatay = ttk.Scrollbar(cerceve, orient="horizontal")
+            dikey = ttk.Scrollbar(cerceve, orient="vertical")
+            agac = ttk.Treeview(
+                cerceve, show="headings", height=height,
+                xscrollcommand=yatay.set, yscrollcommand=dikey.set,
+            )
+            yatay.configure(command=agac.xview)
+            dikey.configure(command=agac.yview)
+            agac.tag_configure("supheli", background="#FDE68A")
+            agac.tag_configure("yok", foreground="#6B7280")
+            dikey.pack(side="right", fill="y")
+            yatay.pack(side="bottom", fill="x")
+            agac.pack(side="left", fill="both", expand=True)
+            return agac
+
+        def _agac_baslik(self, agac, basliklar):
+            agac["columns"] = [f"c{i}" for i in range(len(basliklar))]
+            for i, ad in enumerate(basliklar):
+                agac.heading(f"c{i}", text=ad)
+                agac.column(f"c{i}", width=max(70, min(160, len(str(ad)) * 9)), anchor="w")
 
         def _deney_sekmesi(self):
             cer = ttk.Frame(self.defter)
@@ -360,19 +446,19 @@ if TK_VAR:
                 f"Sayfa: {len(rapor.sayfalar)}    Kayıt: {len(rapor.kayitlar)}    "
                 f"Şüpheli: {len(rapor.supheli_degerler())}    Sondaj: {len(rapor.sondajlar())}"
             )
-            self.ozet_metin.delete("1.0", "end")
-            self.ozet_metin.insert("end", "\n\n".join(rapor.notlar))
-            self.ozet_metin.insert("end", "\n\n")
-            for _k, ad, n, ns, sup in sayim_satirlari(rapor):
-                self.ozet_metin.insert("end", f"{ad}: {n} kayıt, {ns} sondaj, şüpheli {sup}\n")
+            self._ozet_doldur()
             self._agac_doldur()
             self._kontrol_doldur()
+            self._tum_doldur()
+            self._jeo_doldur()
             self._grafik_ciz()
-            self.durum.configure(text="Özet hazır. Sonuçlar bu pencerede. Dosya yazmak için Dışa Aktar.")
-            self._log(
-                f"Bitti. Kayıt {len(rapor.kayitlar)}, şüpheli {len(rapor.supheli_degerler())}."
-            )
-            self.defter.select(1)
+            self._profil_yuklu = False
+            for cocuk in self.profil_cer.winfo_children():
+                cocuk.destroy()
+            ttk.Label(self.profil_cer, text="Sekme açılınca profil bu pencerenin içinde yüklenir.", wraplength=720).pack(anchor="w", padx=8, pady=8)
+            self.durum.configure(text="Özet hazır. İlk ekran Rapor Özeti. 3B profil son sekmede.")
+            self._log(f"Bitti. Kayıt {len(rapor.kayitlar)}, şüpheli {len(rapor.supheli_degerler())}.")
+            self.defter.select(0)
 
         def _agac_doldur(self):
             self.agac.delete(*self.agac.get_children())
@@ -468,20 +554,152 @@ if TK_VAR:
                 "Aktarım sayfasındaki sütunlar: Deney, Sondaj, Derinlik_m, Parametre, Deger, Birim, Sayfa.",
             )
 
-        def _profilde_goster(self):
+        def _ozet_doldur(self):
+            from verisonuc.rapor_ozeti import metin_yaz, rapor_ozeti
+            ozet = rapor_ozeti(self.rapor)
+            self.ozet_metin.delete("1.0", "end")
+            self.ozet_metin.insert("end", metin_yaz(ozet))
+            self.ozet_tablo.delete(*self.ozet_tablo.get_children())
+            self._ozet_hedef.clear()
+            baslik = ["Grup", "Deney", "Sayı", "Sondajlar", "Derinlik", "Sonuç (min–ortanca–maks)", "?", "Sayfa"]
+            self._agac_baslik(self.ozet_tablo, baslik)
+            for s in ozet.satirlar:
+                iid = self.ozet_tablo.insert("", "end", values=(
+                    s.grup, s.ad, s.sayi if s.sayi else "yok", s.sondajlar, s.derinlik,
+                    s.aralik, s.supheli, ", ".join(str(p) for p in s.sayfalar[:8]),
+                ), tags=("yok",) if s.sayi == 0 else ())
+                self._ozet_hedef[iid] = s
+            self.matris.delete(*self.matris.get_children())
+            self._agac_baslik(self.matris, ozet.matris_baslik)
+            for satir in ozet.matris:
+                self.matris.insert("", "end", values=satir)
+
+        def _ozet_tik(self, _olay=None):
+            sec = self.ozet_tablo.selection()
+            if not sec:
+                return
+            satir = self._ozet_hedef.get(sec[0])
+            if satir is None or satir.sayi == 0:
+                return
+            if satir.hedef == "jeofizik":
+                self.defter.select(self.jeo_agac.master.master)
+                return
+            self.defter.select(self.agac.master.master)
+            for kok in self.agac.get_children(""):
+                if not str(self.agac.item(kok, "text")).startswith("Deney"):
+                    continue
+                for cid in self.agac.get_children(kok):
+                    if str(self.agac.item(cid, "text")).startswith(satir.deney_adi):
+                        self.agac.selection_set(cid)
+                        self.agac.see(cid)
+                        self._secim()
+                        return
+
+        def _tum_doldur(self):
+            from verisonuc.topla import sondaj_ozeti, tum_sonuclar
+            for agac, uret in ((self.ozet_agac, sondaj_ozeti), (self.tum_agac, tum_sonuclar)):
+                agac.delete(*agac.get_children())
+                baslik, satirlar = uret(self.rapor)
+                self._agac_baslik(agac, baslik)
+                for satir in satirlar:
+                    sup = str(satir[-1]).lower() == "evet" or any(str(h).startswith("?") for h in satir)
+                    agac.insert("", "end", values=satir, tags=("supheli",) if sup else ())
+
+        def _jeo_doldur(self):
+            from verisonuc.grafik import ozdirenc_figur, vs_figur
+            kayitlar = [k for k in self.rapor.kayitlar if k.deney == "jeofizik"]
+            kolon = ["Yöntem", "Sondaj", "Derinlik", "Vs", "Vp", "Vs30", "Özdirenç", "f0", "T0", "H/V", "Grafik", "Sayfa", "?"]
+            self.jeo_agac.delete(*self.jeo_agac.get_children())
+            self._agac_baslik(self.jeo_agac, kolon)
+            for k in kayitlar:
+                def g(alan):
+                    d = k.degerler.get(alan)
+                    return d.gorunen() if d else ""
+                self.jeo_agac.insert("", "end", values=(
+                    g("yontem"), k.sondaj or "", k.derinlik_yazi(), g("vs"), g("vp"), g("vs30"),
+                    g("ozdirenc"), g("f0"), g("t0"), g("hv"), g("grafik"), str(k.sayfa),
+                    "evet" if k.supheli else "",
+                ), tags=("supheli",) if k.supheli else ())
+            self._figur_koy(self.jeo_vs, vs_figur(self.rapor))
+            self._figur_koy(self.jeo_rho, ozdirenc_figur(self.rapor))
+
+        def _figur_koy(self, cer, fig):
+            for cocuk in cer.winfo_children():
+                cocuk.destroy()
+            tuval = FigureCanvasTkAgg(fig, master=cer)
+            tuval.draw()
+            tuval.get_tk_widget().pack(fill="both", expand=True)
+
+        def _spt_ayar(self):
+            from verisonuc.ayarlar import SPT_VARSAYILAN, spt_ayar, spt_kaydet
+            guncel = spt_ayar()
+            pencere = tk.Toplevel(self)
+            pencere.title("SPT düzeltmeleri")
+            ttk.Label(
+                pencere,
+                text="Ham N değişmez. N60 ve (N1)60 ayrı, türetilmiş sütunlardır. Varsayılan enerji %60.",
+                wraplength=420,
+            ).pack(padx=12, pady=8)
+            alanlar = {}
+            for anahtar, etiket in (
+                ("enerji_orani_yuzde", "Enerji oranı (%)"),
+                ("delgi_cap_mm", "Delgi çapı (mm)"),
+                ("cs", "CS"),
+                ("gamma_kN_m3", "γ varsayılan (kN/m³)"),
+            ):
+                satir = ttk.Frame(pencere)
+                satir.pack(fill="x", padx=12, pady=2)
+                ttk.Label(satir, text=etiket, width=28).pack(side="left")
+                deg = tk.StringVar(value=str(guncel.get(anahtar, SPT_VARSAYILAN[anahtar])))
+                ttk.Entry(satir, textvariable=deg, width=10).pack(side="left")
+                alanlar[anahtar] = deg
+
+            def kaydet():
+                try:
+                    deger = {k: float(v.get().replace(",", ".")) for k, v in alanlar.items()}
+                except ValueError:
+                    messagebox.showerror(BASLIK, "SPT ayarları sayı olmalıdır.", parent=pencere)
+                    return
+                spt_kaydet(deger)
+                pencere.destroy()
+
+            ttk.Button(pencere, text="Kaydet", command=kaydet).pack(pady=8)
+
+        def _sekme_degisti(self, _olay=None):
+            try:
+                ad = self.defter.tab(self.defter.select(), "text")
+            except Exception:
+                return
+            if ad == "3B Profil":
+                self._profil_yukle()
+
+        def _profil_sekmesine(self):
             if self.rapor is None:
                 messagebox.showinfo(BASLIK, "Önce Özetle düğmesine basın.")
                 return
-            import tempfile
-            from verisonuc.excel_yaz import excel_yaz
-            klasor = Path(tempfile.mkdtemp(prefix="verisonuc_zp_"))
-            try:
-                excel = excel_yaz(klasor / "verisonuc_ozet.xlsx", self.rapor)
-            except Exception as e:
-                messagebox.showerror(BASLIK, f"Excel yazılamadı:\n{e}")
+            self.defter.select(self.profil_cer)
+
+        def _profil_yukle(self):
+            if self.rapor is None or self._profil_yuklu:
                 return
-            self._log(f"ZeminProfil3D: {excel}")
-            subprocess.Popen([sys.executable, "-m", "zeminprofil3d", str(excel)])
+            self._profil_yuklu = True
+            for cocuk in self.profil_cer.winfo_children():
+                cocuk.destroy()
+            try:
+                from zeminprofil3d.sekme import ProfilSekmesi
+            except ImportError:
+                ProfilSekmesi = None
+            if ProfilSekmesi is None:
+                ttk.Label(self.profil_cer, text="3B bileşen bulunamadı.", wraplength=720).pack(anchor="w", padx=8)
+                return
+            try:
+                sekme = ProfilSekmesi(self.profil_cer)
+                sekme.pack(fill="both", expand=True)
+                sekme.yukle_sonuc(self.rapor)
+                self._log("3B profil bellekten yüklendi.")
+            except Exception as e:
+                ttk.Label(self.profil_cer, text=f"Profil açılamadı:\n{e}", wraplength=720).pack(anchor="w", padx=8)
+                self._log(f"3B profil: {e}")
 
         def _klasoru_ac(self):
             if self.cikti and self.cikti.is_dir():

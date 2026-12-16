@@ -109,17 +109,59 @@ def parca_sayi(metin: str):
 
 def derinlik_aralik(metin: str) -> tuple[float | None, float | None]:
     """'3,00-3,45' veya '0 75-1,50' → (baş, bitiş). Tek sayıda bitiş None."""
+    a, b, _neden, _sup = derinlik_oku(metin)
+    return a, b
+
+
+def derinlik_oku(metin: str) -> tuple[float | None, float | None, str, bool]:
+    """Derinlik aralığı. Kaybolmuş virgül yalnız tek aday varsa onarılır ve '?' kalır.
+
+    (baş, bitiş, neden, şüpheli)
+    """
     if metin is None:
-        return None, None
+        return None, None, "", False
     s = str(metin).strip().replace("–", "-").replace("—", "-")
     m = re.search(r"(.+?)\s*-\s*(.+)", s)
     if not m:
-        return parca_sayi(s), None
+        a = parca_sayi(s)
+        return a, None, "", False
     a = parca_sayi(m.group(1))
     b = parca_sayi(m.group(2))
     if a is None and b is None:
-        return sayi(s), None
-    return a, b
+        return sayi(s), None, "", False
+    neden = ""
+    sup = False
+    if a is not None and b is not None and a > b and a >= 100:
+        aday = a / 100.0
+        if 0 < aday <= b and (b - aday) <= 3:
+            a = aday
+            neden = "Ondalık virgülü okunamadı; 100'e bölününce aralık tuttuğu için onarıldı."
+            sup = True
+    if a is not None and b is not None and a > b:
+        sup = True
+        neden = (neden + " Başlangıç, bitişten büyük.").strip()
+    if a is not None and b is not None and (b - a) > 15:
+        sup = True
+        neden = (neden + " Aralık 15 m'den uzun.").strip()
+    if a is not None and a > 80:
+        sup = True
+        neden = (neden + " Derinlik 80 m üstü; kuyu boyuyla karşılaştırın.").strip()
+    return a, b, neden, sup
+
+
+def yass_denetle(deger: float | None, kuyu_m: float | None) -> tuple[bool, str]:
+    """YASS, 0 ile kuyu derinliği arasında olmalı. (şüpheli, neden)."""
+    if deger is None:
+        return True, "Sayısal YASS yok."
+    if deger >= 100000:
+        return True, "Koordinat mertebesinde; YASS etiketiyle okunmadı."
+    if deger < 0:
+        return True, "YASS negatif."
+    if kuyu_m is not None and kuyu_m > 0 and deger > kuyu_m + 0.05:
+        return True, f"YASS, kuyu derinliği {kuyu_m:g} m'yi aşıyor."
+    if kuyu_m is None and deger > 40:
+        return True, "Kuyu derinliği yok; 40 m üstü YASS şüpheli."
+    return False, ""
 
 
 def norm_sondaj(metin: str | None) -> str | None:
@@ -134,6 +176,8 @@ def norm_sondaj(metin: str | None) -> str | None:
         m2 = re.fullmatch(r"([A-Z]{1,4})-?(\d{1,3})", s)
         if m2:
             return f"{m2.group(1)}-{int(m2.group(2))}"
+    if re.match(r"SK-?[LI](?:[^0-9]|$)", s):
+        return "SK-1"
     return None
 
 

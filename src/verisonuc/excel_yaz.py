@@ -112,8 +112,48 @@ def _deney_sayfasi(wb: Workbook, rapor: Rapor, kod: str, ad: str) -> None:
         satir += 1
 
 
+def _rapor_ozeti_sayfa(wb: Workbook, rapor: Rapor) -> None:
+    from verisonuc.rapor_ozeti import rapor_ozeti
+    ozet = rapor_ozeti(rapor)
+    ws = wb.create_sheet("Rapor Özeti", 0)
+    ws["A1"] = "VeriSonuç rapor özeti"
+    ws["A1"].font = Font(bold=True, size=16, color="1F4E79")
+    satir = 3
+    for etiket, deger in (
+        ("Proje", ozet.proje), ("Firma", ozet.firma), ("Tarih", ozet.tarih),
+        ("Sondaj sayısı", ozet.sondaj_sayisi),
+        ("Toplam sondaj boyu (m)", ozet.toplam_metre if ozet.toplam_metre is not None else ""),
+        ("YASS", ozet.yass),
+    ):
+        ws.cell(satir, 1, etiket)
+        _sayi_yaz(ws.cell(satir, 2), deger if deger is not None else "")
+        satir += 1
+    satir += 1
+    for cumle, sayfa in ozet.cumleler:
+        satir += 1
+        ws.cell(satir, 1, cumle)
+        ws.cell(satir, 7, ", ".join(str(s) for s in sayfa))
+    satir += 2
+    baslik = ["Grup", "Deney", "Sayı", "Sondajlar", "Derinlik", "Sonuç (min–ortanca–maks)", "?", "Sayfalar", "Durum"]
+    for i, ad in enumerate(baslik, start=1):
+        h = ws.cell(satir, i, ad)
+        h.fill = _BASLIK
+        h.font = _BASLIK_YAZI
+    for s in ozet.satirlar:
+        satir += 1
+        durum = "yok" if s.sayi == 0 else ""
+        for col, v in enumerate([
+            s.grup, s.ad, s.sayi if s.sayi else "yok", s.sondajlar, s.derinlik,
+            s.aralik, s.supheli, ", ".join(str(p) for p in s.sayfalar), durum,
+        ], start=1):
+            hucre = ws.cell(satir, col)
+            _sayi_yaz(hucre, v)
+            if durum == "yok":
+                hucre.fill = PatternFill("solid", fgColor="F3F4F6")
+
+
 def _ozet(wb: Workbook, rapor: Rapor) -> None:
-    ws = wb.create_sheet("Özet", 0)
+    ws = wb.create_sheet("Özet")
     ws.column_dimensions["A"].width = 36
     ws.column_dimensions["B"].width = 18
     ws.column_dimensions["C"].width = 16
@@ -270,6 +310,7 @@ def excel_yaz(yol: str | Path, rapor: Rapor) -> Path:
     wb = Workbook()
     varsayilan = wb.active
     wb.remove(varsayilan)
+    _rapor_ozeti_sayfa(wb, rapor)
     _ozet(wb, rapor)
     for kod, _ad, sayfa_ad in DENEYLER:
         _deney_sayfasi(wb, rapor, kod, sayfa_ad)
@@ -278,5 +319,17 @@ def excel_yaz(yol: str | Path, rapor: Rapor) -> Path:
     _kaynak(wb, rapor)
     _sayfalar(wb, rapor)
     _aktarim(wb, rapor)
+    from verisonuc.topla import sondaj_ozeti, tum_sonuclar
+    for ad, uret in (("Tüm Sonuçlar", tum_sonuclar), ("Sondaj özeti", sondaj_ozeti)):
+        baslik, satirlar = uret(rapor)
+        ws = wb.create_sheet(ad[:31])
+        _baslik_yaz(ws, baslik)
+        for r, satir in enumerate(satirlar, start=2):
+            sup = satir and str(satir[-1]).lower() == "evet"
+            for c, deger in enumerate(satir, start=1):
+                hucre = ws.cell(r, c)
+                _sayi_yaz(hucre, "" if deger is None else deger)
+                if sup:
+                    hucre.fill = _SUPHE
     wb.save(yol)
     return yol

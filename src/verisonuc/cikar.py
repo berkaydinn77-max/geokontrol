@@ -7,13 +7,17 @@ import re
 from verisonuc.birimler import (
     birim_donustur,
     derinlik_aralik,
+    derinlik_oku,
     norm_sondaj,
     parca_sayi,
     sayi,
+    yass_denetle,
     yumusat,
 )
 from verisonuc.dogrula import dogrula_kayit, spt_n_tamamla
+from verisonuc.jeofizik import jeofizik_ekle
 from verisonuc.katalog import ALANLAR, USCS_RE, sutun_alani
+from verisonuc.log_spt import log_mu, logdan, n60_ekle
 from verisonuc.modeller import Deger, HamSayfa, HucreHam, Kayit, Rapor, Taninmayan
 
 _META = {"sondaj", "derinlik", "numune", "ornek_tipi", "deney_turu", "yontem", "ortam"}
@@ -72,13 +76,28 @@ def _deger_yap(alan: str, ham: HucreHam, baslik: str, sayfa: int) -> Deger | Non
             return None
         return Deger(alan, ad, "", sayfa, metin, ham.guven)
     if alan == "yass" and sayi(metin) is None:
-        return Deger("yass", metin, "", sayfa, metin, min(ham.guven, 80), supheli=False, neden="Sayısal seviye yok.")
+        y = yumusat(metin)
+        if y not in {"gorulmedi", "yok", "kuru"} and "gorulmedi" not in y:
+            return None
+        return Deger("yass", metin, "", sayfa, metin, min(ham.guven, 80), neden="Sayısal seviye yok.")
+    if alan == "vs30":
+        deger = sayi(metin)
+        if deger in {360.0, 760.0, 1500.0}:
+            return None
+    if alan == "yass":
+        deger = sayi(metin)
+        sup, neden = yass_denetle(deger, None)
+        if deger is not None and deger >= 100000:
+            return Deger("yass", deger, "m", sayfa, metin, 40, True, neden)
+        return Deger("yass", deger, "m", sayfa, metin, ham.guven if not sup else 50, sup, neden)
     if alan == "derinlik":
-        a, b = derinlik_aralik(metin)
+        a, b, neden, sup = derinlik_oku(metin)
         if a is None:
             return None
-        yaz = metin
-        return Deger(alan, a, "m", sayfa, yaz, ham.guven, neden="" if b is None else f"aralik:{b}")
+        notu = neden
+        if b is not None:
+            notu = (notu + f" aralik:{b}").strip()
+        return Deger(alan, a, "m", sayfa, metin, ham.guven if not sup else 55, sup, notu)
     sayisal = parca_sayi(metin) if alan == "derinlik" else sayi(metin)
     if sayisal is None:
         sayisal = parca_sayi(metin)
@@ -121,6 +140,8 @@ def _satirdan(
             continue
         if sayfa.sinif == "kroki":
             return [], onceki
+        if alan == "pl" and sayfa.sinif == "presiyometre":
+            alan = "plimit"
         ipucu = " ".join(baslik)
         d = _deger_yap(
             alan, hucreler[i],
@@ -166,8 +187,14 @@ def _satirdan(
             derinlik_bit_m=bitis, numune=str(numune) if numune else None,
             sayfa=sayfa.no, degerler=degerler, kaynak=sayfa.kaynak,
         )
-        if deney == "spt":
+        if deney == "spt" and "ret" not in k.degerler:
             spt_n_tamamla(k)
+        if "derinlik" in ham_alan and ham_alan["derinlik"].supheli:
+            for d in k.degerler.values():
+                d.supheli = True
+                notu = ham_alan["derinlik"].neden
+                if notu and notu not in d.neden:
+                    d.neden = (d.neden + " " + notu).strip()
         kayitlar.append(k)
     yeni = sondaj or onceki
     return kayitlar, yeni
@@ -189,6 +216,12 @@ def tablodan(tablo: list[list[HucreHam]], sayfa: HamSayfa) -> tuple[list[Kayit],
             satir = satir + [HucreHam("", 100)] * (len(alanlar) - len(satir))
         kayitlar, onceki = _satirdan(satir, baslik, alanlar, sayfa, onceki)
         cikti.extend(kayitlar)
+    adlar = {k.sondaj for k in cikti if k.sondaj}
+    if len(adlar) == 1:
+        ad = next(iter(adlar))
+        for k in cikti:
+            if not k.sondaj:
+                k.sondaj = ad
     return cikti, True
 
 
@@ -214,7 +247,6 @@ _REGEX = [
     ("atterberg", "ll", r"(?:likit\s+limit|l\s*l)\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?)"),
     ("atterberg", "pl", r"(?:plastik\s+limit|p\s*l)\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?)"),
     ("atterberg", "pi", r"(?:plastisite\s+ind[ie]s[ıi]|p\s*i)\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?)"),
-    ("jeofizik", "vs30", r"vs\s*30\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?)"),
     ("permeabilite", "k", r"(?:permeabilite|ge[cç]irgenlik)\s*(?:k)?\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?\s*[x×]\s*10\s*\^?\s*[+-]?\d+)"),
     ("serbest", "qu", r"(?:serbest\s+bas[ıi]n[cç]|q\s*u)\s*[:=]?\s*([0-9]+(?:[.,][0-9]+)?)"),
 ]
@@ -227,11 +259,15 @@ _SK_PAR = re.compile(r"(SK\s*[-–]?\s*\d+)", re.IGNORECASE)
 
 
 def metinden(sayfa: HamSayfa) -> list[Kayit]:
-    if sayfa.sinif in {"kroki", "fotograf", "icindekiler"}:
+    if sayfa.sinif in {"kroki", "fotograf", "icindekiler"} or log_mu(sayfa.metin):
         return []
     metin = sayfa.metin or ""
-    y = yumusat(metin)
+    y = yumusat(re.sub(r"(\d)\s*,\s*(\d)", r"\1.\2", metin))
     sondaj = _sayfa_sondaj(metin)
+    if not sondaj and sayfa.sinif in {"elek", "hidrometre", "atterberg", "su", "presiyometre"}:
+        msk = re.search(r"\bSK\s*[-–]?\s*(\d{1,2})\b", metin, re.IGNORECASE)
+        if msk and int(msk.group(1)) <= 40:
+            sondaj = f"SK-{int(msk.group(1))}"
     der_a, der_b = None, None
     mder = re.search(
         r"(?:numune[^\n]{0,40}derinlik|derinlik)\s*\(?m\)?\s*[:=]?\s*([0-9][0-9\s.,]{0,14}(?:[-–][0-9][0-9\s.,]{0,8})?)",
@@ -239,6 +275,10 @@ def metinden(sayfa: HamSayfa) -> list[Kayit]:
     )
     if mder:
         der_a, der_b = derinlik_aralik(mder.group(1))
+    if der_a is None:
+        m2 = re.search(r"derinlik[^\d]{0,30}(\d+[.,]\d+)\s*[-–]\s*(\d+[.,]\d+)", y)
+        if m2:
+            der_a, der_b = derinlik_aralik(f"{m2.group(1)}-{m2.group(2)}")
     cikti = []
     bulunan: dict[str, Deger] = {}
     for deney, alan, desen in _REGEX:
@@ -339,18 +379,22 @@ def sayfa_cikar(sayfa: HamSayfa) -> tuple[list[Kayit], list[Taninmayan]]:
     taninmayan: list[Taninmayan] = []
     if sayfa.sinif == "kroki":
         return [], []
-    for tablo in sayfa.tablolar:
-        bulunan, tanindi = tablodan(tablo, sayfa)
-        kayitlar.extend(bulunan)
-        if tanindi or sayfa.sinif in {"icindekiler", "fotograf", "kroki"}:
-            continue
-        govde_sayi = 0
-        for satir in tablo[1:]:
-            govde_sayi += sum(1 for h in satir if sayi(h.metin) is not None)
-        on = " | ".join(h.metin for h in tablo[0] if h.metin)[:180]
-        if len(tablo) >= 2 and len(tablo[0]) >= 2 and govde_sayi >= 2:
-            taninmayan.append(Taninmayan(sayfa.no, "Tanınmayan tablo", on or "(başlık yok)"))
+    log_sayfa = log_mu(sayfa.metin) or sayfa.sinif == "sondaj_log"
+    if not log_sayfa:
+        for tablo in sayfa.tablolar:
+            bulunan, tanindi = tablodan(tablo, sayfa)
+            kayitlar.extend(bulunan)
+            if tanindi or sayfa.sinif in {"icindekiler", "fotograf", "kroki"}:
+                continue
+            govde_sayi = 0
+            for satir in tablo[1:]:
+                govde_sayi += sum(1 for h in satir if sayi(h.metin) is not None)
+            on = " | ".join(h.metin for h in tablo[0] if h.metin)[:180]
+            if len(tablo) >= 2 and len(tablo[0]) >= 2 and govde_sayi >= 2:
+                taninmayan.append(Taninmayan(sayfa.no, "Tanınmayan tablo", on or "(başlık yok)"))
     kayitlar.extend(metinden(sayfa))
+    kayitlar.extend(logdan(sayfa))
+    kayitlar.extend(jeofizik_ekle(sayfa, kayitlar))
     kayitlar = _tekillestir(kayitlar)
     for k in kayitlar:
         ll, pi = _ll_pi(kayitlar, k.sondaj, k.derinlik_m)
@@ -383,6 +427,7 @@ def rapor_kur(sayfalar: list[HamSayfa], dosya: str, sayfa_sayisi: int, ilk: int,
         k, t = sayfa_cikar(s)
         kayitlar.extend(k)
         taninmayan.extend(t)
+    n60_ekle(kayitlar)
     return Rapor(
         dosya=dosya,
         sayfa_sayisi=sayfa_sayisi,

@@ -174,6 +174,21 @@ def _ocr_sayfa(img: Image.Image, motor: str) -> tuple[str, list[Kelime], int]:
     return en_iyi[1], en_iyi[2], en_iyi[3], en_iyi[0] < 0
 
 
+def _spt_seridi(img: Image.Image, motor: str) -> str:
+    """Logun darbe sütunu. Tam sayfa OCR 1,50'yi 4,50 okuyabiliyor."""
+    from verisonuc.ocr_motor import oku_goruntu
+    from verisonuc.onisle import hazirla
+
+    w, h = img.size
+    serit = img.crop((int(w * 0.04), int(h * 0.30), int(w * 0.50), int(h * 0.86)))
+    try:
+        kelimeler = oku_goruntu(hazirla(serit), motor)
+    except Exception:
+        return ""
+    metin = _kelime_metni(kelimeler)
+    return "\n".join(s for s in metin.splitlines() if "50/" in s or "50 /" in s)
+
+
 def _kelime_metni(kelimeler: list[Kelime]) -> str:
     if not kelimeler:
         return ""
@@ -207,6 +222,12 @@ def _isle_sayfa(yol: str, no: int, motor: str, karma: str | None, onbellek_acik:
                     metin_o, kelimeler, aci, zaman = _ocr_sayfa(_goruntu(doc, page), motor)
                 if onbellek_acik and karma and motor != "yok" and not zaman:
                     onbellek.kaydet(karma, motor, no, metin_o, kelimeler, aci)
+            if not zaman and motor != "yok":
+                from verisonuc.log_spt import log_mu
+                if log_mu(metin_o):
+                    ek = _spt_seridi(_goruntu(doc, page), motor)
+                    if ek:
+                        metin_o = metin_o + "\n" + ek
             if zaman:
                 kod, ad, etiket = "zaman", "Okuma zaman aşımı", set()
             else:

@@ -186,7 +186,83 @@ def test_pencere_sekmeleri():
         adlar = [pencere.defter.tab(t, "text") for t in pencere.defter.tabs()]
         assert "Deneyler" in adlar
         assert "Kontrol Edilmeli" in adlar
+        assert adlar[0] == "Rapor Özeti"
+        assert adlar[-1] == "3B Profil"
+        assert "Tüm Sonuçlar" in adlar
+        assert "Jeofizik" in adlar
         assert "Grafikler" in adlar
+        assert "ZeminProfil3D'de Göster" not in inspect.getsource(__import__("verisonuc.gui", fromlist=["gui"]))
         assert str(pencere.aktar_btn["state"]) == "disabled"
     finally:
         pencere.destroy()
+
+
+def test_log_yass_derinlik_ve_ret():
+    from verisonuc.cikar import sayfa_cikar
+    from verisonuc.modeller import HamSayfa
+    metin = (
+        "SONDAJ LOGU\nSondaj Derinliği 21,00 m\nSondaj No SK-2\n"
+        "X 27091770\nYeraltı suyu (m) : 2,50\n"
+        "1,50 SPT-1 10 50/2 R siltli kum\n"
+        "4,50 SPT-3 1 5 9 14 siSa-siltli kumlar\n"
+        "Kıvam Durum (ince daneli)\n"
+        "N 90-100 % Çok iyi\n"
+    )
+    kayit, _t = sayfa_cikar(HamSayfa(34, metin, sinif="sondaj_log"))
+    liste = [k for k in kayit if k.deney == "sondaj_liste"]
+    assert liste and liste[0].degerler["derinlik"].deger == pytest.approx(21)
+    assert liste[0].degerler["yass"].deger == pytest.approx(2.5)
+    assert not liste[0].degerler["yass"].supheli
+    assert not any(k.deney == "sondaj_liste" and k.degerler.get("derinlik") and k.degerler["derinlik"].deger == pytest.approx(90) for k in kayit)
+    ret = next(k for k in kayit if k.deney == "spt" and "ret" in k.degerler)
+    assert ret.derinlik_m == pytest.approx(1.5)
+    assert ret.degerler["ret_darbe"].deger == 50
+    assert ret.degerler["ret_cm"].deger == pytest.approx(2)
+    assert "n" not in ret.degerler
+    olcu = next(k for k in kayit if k.deney == "spt" and k.derinlik_m == pytest.approx(4.5))
+    assert olcu.degerler["n"].deger == pytest.approx(14)
+    assert [olcu.degerler[a].deger for a in ("n15_1", "n15_2", "n15_3")] == [1, 5, 9]
+
+
+def test_derinlik_virgul_onarimi():
+    from verisonuc.birimler import derinlik_oku
+    a, b, neden, sup = derinlik_oku("1800-18,45")
+    assert a == pytest.approx(18)
+    assert b == pytest.approx(18.45)
+    assert sup and "onar" in neden.lower()
+
+
+def test_vs30_sinif_tablosu_alinmaz():
+    from verisonuc.cikar import sayfa_cikar
+    from verisonuc.modeller import HamSayfa
+    tablo = (
+        "Yerel Zemin Sınıfı\n"
+        "ZA Sağlam, sert kayalar > 1500\n"
+        "ZB Az ayrışmış 760 - 1500\n"
+        "ZC Çok sıkı kum 360 - 760\n"
+    )
+    kayit, _t = sayfa_cikar(HamSayfa(122, tablo, sinif="jeofizik", etiketler={"jeofizik"}))
+    assert not any(k.degerler.get("vs30") and k.degerler["vs30"].deger in {360, 760, 1500} for k in kayit)
+    sonuc = "MASW\nVs30 = 145,3 m/s\n"
+    kayit, _t = sayfa_cikar(HamSayfa(24, sonuc, sinif="jeofizik", etiketler={"jeofizik"}))
+    assert any(k.degerler.get("vs30") and k.degerler["vs30"].deger == pytest.approx(145.3) for k in kayit)
+    sekil = "MASW Vs derinlik grafiği\nŞekil. Tablo yoktur.\n"
+    kayit, _t = sayfa_cikar(HamSayfa(98, sekil, sinif="jeofizik", etiketler={"jeofizik"}))
+    assert any(k.degerler.get("grafik") and "sayısallaştırılmadı" in str(k.degerler["grafik"].deger) for k in kayit)
+    assert not any(k.degerler.get("vs") for k in kayit)
+
+
+def test_elek_etiketli_yuzde():
+    from verisonuc.cikar import sayfa_cikar
+    from verisonuc.modeller import HamSayfa
+    metin = (
+        "DANE ÇAPI DAĞILIM EĞRİSİ\nSondaj kuyusu SK-2\n"
+        "Numune adı/Derinlik SPT / 10,50-10,95\n"
+        "Çakıl miktarı % 6,15\nKum miktarı % 73,79\nİnce(kil - silt) miktarı % 20,06\n"
+    )
+    kayit, _t = sayfa_cikar(HamSayfa(90, metin, sinif="elek", etiketler={"elek"}))
+    elek = [k for k in kayit if k.deney == "elek" and k.sondaj == "SK-2"]
+    assert elek
+    assert elek[0].degerler["cakil"].deger == pytest.approx(6.15)
+    assert elek[0].degerler["kum"].deger == pytest.approx(73.79)
+    assert elek[0].degerler["ince"].deger == pytest.approx(20.06)

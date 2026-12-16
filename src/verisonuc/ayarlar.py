@@ -43,3 +43,33 @@ def tesseract_kaydet(yol: str, ortam: dict | None = None) -> Path:
     ayar = oku(ortam)
     ayar["tesseract"] = yol
     return yaz(ayar, ortam)
+
+
+# TBDY 2018 Tablo 16B.1 varsayılanları. Ham N bunlarla değiştirilmez.
+SPT_VARSAYILAN = {
+    "enerji_orani_yuzde": 60.0,
+    "delgi_cap_mm": 76.0,
+    "cs": 1.0,
+    "gamma_kN_m3": 18.0,
+}
+
+
+def spt_ayar(ortam: dict | None = None) -> dict:
+    ham = oku(ortam)
+    cikti = dict(SPT_VARSAYILAN)
+    for anahtar, _varsayilan in SPT_VARSAYILAN.items():
+        if anahtar not in ham:
+            continue
+        try:
+            cikti[anahtar] = float(ham[anahtar])
+        except (TypeError, ValueError):
+            continue
+    return cikti
+
+
+def spt_kaydet(degerler: dict, ortam: dict | None = None) -> Path:
+    ayar = oku(ortam)
+    for anahtar in SPT_VARSAYILAN:
+        if anahtar in degerler:
+            ayar[anahtar] = degerler[anahtar]
+    return yaz(ayar, ortam)
