@@ -117,10 +117,19 @@ def test_sayfa35_sikilik_lejanti_kuyu_boyu_olmaz():
         (90, "90–100 % Tamamen Ayrışmış"),
         (100, "100 % Tamamen Ayrışmış"),
     ]
+    kirik = [
+        (3.0, "FA 3"),
+        (None, "g İni"),
+        (7.0, "i i ; i 7"),
+    ]
     kayitlar = []
     for der, yazi in sikilik + ayrisma:
         kayitlar.append(Kayit("sondaj_liste", "SK-2", float(der), None, None, 35, {
             "tanim": Deger("tanim", yazi, "", 35, yazi, 80),
+        }, "ocr"))
+    for der, yazi in kirik:
+        kayitlar.append(Kayit("sondaj_liste", "SK-2", der, None, None, 35, {
+            "tanim": Deger("tanim", yazi, "", 35, yazi, 40),
         }, "ocr"))
     kayitlar.append(Kayit("sondaj_liste", "SK-3", 21.0, None, None, 34, {
         "kot": _deger("kot", 11),
@@ -140,6 +149,8 @@ def test_sayfa35_sikilik_lejanti_kuyu_boyu_olmaz():
     for der in (0, 10, 20, 25, 35, 50, 75, 90, 100):
         assert f"{der:g}" in neden
     assert "sıkılık" in neden and "20" in neden
+    assert "Derinlik 7 m okuma parçası" in neden
+    assert "Derinlik 3 m okuma parçası" in neden
     assert "son deney" in " ".join(sk1.notlar)
     sahne = sahne_hazirla(saha, Secenek(), n=8)
     assert sahne.konum["SK-2"].derinlik == 0

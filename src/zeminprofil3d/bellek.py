@@ -206,7 +206,13 @@ def _alan(kayit) -> dict:
         etiket, deger, birim, isaret, neden, guven = _deger_parcala(kod, ham)
         if etiket is None:
             continue
-        parametre.append((etiket, deger, birim, isaret, neden, guven))
+        if hasattr(ham, "ham"):
+            ham_yazi = getattr(ham, "ham", "") or ""
+        elif isinstance(ham, dict):
+            ham_yazi = ham.get("ham") or ham.get("Ham") or ""
+        else:
+            ham_yazi = ""
+        parametre.append((etiket, deger, birim, isaret, neden, guven, ham_yazi))
     alan["_param"] = parametre
     return alan
 

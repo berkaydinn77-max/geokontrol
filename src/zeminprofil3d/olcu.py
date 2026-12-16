@@ -32,8 +32,14 @@ def isaretle(kayit, alan: str, not_: str = "", guven: float | None = None) -> No
 
 # Türkçe harfler de kelimenin parçasıdır; 'büyük' içindeki y, Y alanı değildir.
 _KELIME = "0-9A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû"
+_HARF = "A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû"
 _N_SINIF = re.compile(
     rf"(?<![{_KELIME}])N\s*\d{{1,3}}\s*[-–]\s*\d{{1,3}}",
+    re.IGNORECASE,
+)
+# OCR tireyi düşürünce "N 0 4 Çok Gevşek" de sıkılık ölçeğidir. "N 14" değildir.
+_N_SINIF_BOSLUK = re.compile(
+    rf"(?<![{_KELIME}])N\s*\d{{1,3}}\s+\d{{1,3}}(?!\d)",
     re.IGNORECASE,
 )
 
@@ -54,7 +60,8 @@ def lejant_turu(metin: str) -> str:
     if not metin:
         return ""
     k = katla(metin)
-    if _N_SINIF.search(metin) and any(s in k for s in ("gevsek", "siki", "kati", "orta")):
+    n_sinif = _N_SINIF.search(metin) or _N_SINIF_BOSLUK.search(metin)
+    if n_sinif and any(s in k for s in ("gevsek", "siki", "kati", "orta")):
         return "sikilik"
     ayris = "ayris" in k or "bozunma" in k
     if ayris and ("lejant" in k or "tamamen" in k or "%" in metin):
@@ -64,6 +71,50 @@ def lejant_turu(metin: str) -> str:
 
 def lejant_metni(metin: str) -> bool:
     return bool(lejant_turu(metin))
+
+
+def parca_mi(metin: str) -> bool:
+    """'FA 3', 'g İni', 'i i ; i 7' gibi okuma kırığı. Log derinliği değil."""
+    if metin is None:
+        return False
+    s = str(metin).strip()
+    if not s:
+        return False
+    if re.fullmatch(r"\d{1,4}(?:[.,]\d{1,2})?\s*(?:m|mm)?", s, re.IGNORECASE):
+        return False
+    if re.search(rf"[{_HARF}]{{4,}}", s):
+        return False
+    harfler = re.findall(rf"[{_HARF}]+", s)
+    tek = [h for h in harfler if len(h) == 1]
+    if len(tek) >= 2:
+        return True
+    if re.search(r"\d", s) and harfler and max(len(h) for h in harfler) <= 2:
+        return True
+    if (
+        harfler
+        and any(len(h) == 1 for h in harfler)
+        and max(len(h) for h in harfler) <= 3
+        and not re.search(r"\d{2,}", s)
+    ):
+        return True
+    return False
+
+
+def satir_parca(metinler) -> bool:
+    """Satırda kırık var ve gerçek zemin/deney kelimesi yoksa derinlik kullanılmaz."""
+    parca = False
+    gercek = False
+    for ham in metinler:
+        if ham is None:
+            continue
+        s = str(ham).strip()
+        if not s:
+            continue
+        if parca_mi(s):
+            parca = True
+        elif re.search(rf"[{_HARF}]{{4,}}", s):
+            gercek = True
+    return parca and not gercek
 
 
 def lejant_nedeni(metin: str, derinlik: float) -> str:
@@ -183,6 +234,8 @@ def _tabaka_dipleri(saha, no: str, maks: float) -> list[float]:
             continue
         if lejant_metni(" ".join((tabaka.tanim, tabaka.not_, tabaka.birim))):
             continue
+        if satir_parca((tabaka.tanim, tabaka.not_, tabaka.birim)):
+            continue
         if 0 <= tabaka.alt_m <= maks:
             dipler.append(float(tabaka.alt_m))
     return dipler
@@ -210,6 +263,26 @@ def _lejantlari_ayir(saha) -> None:
         ek = lejant_nedeni(metin, float(der) if der is not None else 0.0) or (
             "Lejant kuyu boyuna ve sahneye yazılmadı."
         )
+        if ek not in deney.notlar:
+            deney.notlar.append(ek)
+    for tabaka in saha.tabakalar:
+        if not satir_parca((tabaka.tanim, tabaka.not_, tabaka.birim)):
+            continue
+        tabaka.supheli = True
+        tabaka.cizilir = False
+        ek = f"Derinlik {tabaka.alt_m:g} m okuma parçası; kuyu boyuna yazılmadı."
+        if ek not in (tabaka.not_ or ""):
+            tabaka.not_ = (tabaka.not_ + " " if tabaka.not_ else "") + ek
+    for deney in saha.deneyler:
+        metinler = [str(v) for v in deney.parametreler.values()] + list(deney.notlar)
+        if not satir_parca(metinler):
+            continue
+        deney.supheli = True
+        deney.cizilir = False
+        der = deney.derinlik_m if deney.derinlik_m is not None else deney.alt_m
+        if der is None:
+            continue
+        ek = f"Derinlik {float(der):g} m okuma parçası; kuyu boyuna yazılmadı."
         if ek not in deney.notlar:
             deney.notlar.append(ek)
 
